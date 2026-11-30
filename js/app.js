@@ -286,7 +286,7 @@ function installHint() {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
   if (standalone || LS.get('duo.hideInstall', false)) return '';
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
-  if (ios) return `<div class="install">Para tenerla como app: pulsa <b>Compartir</b> abajo en Safari y luego <b>Añadir a pantalla de inicio</b>. <button class="small" data-act="hideInstall" style="min-height:32px;padding:0 8px;text-decoration:underline">Ocultar</button></div>`;
+  if (ios) return `<div class="install">Para tenerla como app (tiene que ser en <b>Safari</b>; si la abriste desde WhatsApp, pulsa primero «Abrir en Safari»):<br>1. Pulsa <b>···</b> junto a la barra de direcciones (o el botón <b>Compartir</b> si lo ves).<br>2. <b>Compartir</b> → baja y pulsa <b>Añadir a pantalla de inicio</b> (si no aparece, toca <b>Ver más</b>).<br><button class="small" data-act="hideInstall" style="min-height:32px;padding:0 8px;text-decoration:underline">Ocultar</button></div>`;
   if (deferredInstall) return `<div class="install row" style="justify-content:space-between">Instálala como app en este dispositivo.<button class="btn" data-act="install">Instalar</button></div>`;
   return '';
 }
