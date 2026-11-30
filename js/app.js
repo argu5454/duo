@@ -109,7 +109,14 @@ function renderLogin(mode = 'in', msg = '') {
     const email = $('#aEmail').value.trim(), pw = $('#aPass').value;
     try {
       if (mode === 'in') { await api.signIn(email, pw); user = await api.session(); await enter(); }
-      else { const r = await api.signUp(email, pw); if (r === 'confirm') return renderLogin('in', 'Te hemos mandado un correo. Pulsa el enlace para confirmar la cuenta y luego entra aquí.'); user = await api.session(); await enter(); }
+      else {
+        const r = await api.signUp(email, pw);
+        if (r === 'confirm') {
+          // Las cuentas se confirman solas en el servidor: entramos directamente
+          try { await api.signIn(email, pw); } catch { return renderLogin('in', 'Cuenta creada. Ya puedes entrar con tu correo y contraseña.'); }
+        }
+        user = await api.session(); await enter();
+      }
     } catch (err) { renderLogin(mode, traduce(err.message)); }
   };
 }
