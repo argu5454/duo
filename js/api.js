@@ -32,6 +32,7 @@ async function supabaseApi() {
     async signOut() { await sb.auth.signOut(); },
     async join(code, name, color) { ok(await sb.rpc('join_couple', { code, display_name: name, pick_color: color })); },
     async whoPosted(day) { return (ok(await sb.rpc('who_posted', { d: day })) || []).map((x) => (typeof x === 'string' ? x : x.who_posted)); },
+    async photoStatus(day) { const r = ok(await sb.rpc('photo_status', { d: day })); return (r && r[0]) || { state: 'cerrada' }; },
     async loadTable(t) {
       let q = sb.from(t).select('*');
       if (t === 'pokes') q = q.order('at', { ascending: false }).limit(30);
@@ -91,6 +92,17 @@ function demoApi() {
     async session() { return { id: me(), email: me() === 'g' ? 'guille@demo' : 'eva@demo' }; },
     async signIn() {}, async signUp() { return 'ok'; }, async signOut() {}, async join() {},
     async whoPosted(day) { return (db.daily_photos || []).filter((r) => r.day === day).map((r) => r.user_id); },
+    async photoStatus(day) {
+      // Igual que en el servidor: empieza entre las 10:00 y las 19:00 y dura 4 h. Con ?ventana=abierta|antes|cerrada se fuerza para probar.
+      const force = new URLSearchParams(location.search).get('ventana');
+      let hsh = 0; for (const c of day + 'DEMO') hsh = (hsh * 31 + c.charCodeAt(0)) >>> 0;
+      const [y, m, d] = day.split('-').map(Number), starts = new Date(y, m - 1, d, 10, hsh % 541), ends = new Date(starts.getTime() + 4 * 36e5);
+      const now = new Date();
+      let state = now < starts ? 'antes' : now <= ends ? 'abierta' : 'cerrada';
+      if (force) state = force;
+      if (state === 'abierta' && !(now >= starts && now <= ends)) return { state, starts: new Date(now - 36e5).toISOString(), ends: new Date(now.getTime() + 3 * 36e5 - 15 * 6e4).toISOString() };
+      return { state, starts: state === 'antes' ? null : starts.toISOString(), ends: state === 'antes' ? null : ends.toISOString() };
+    },
     async loadTable(t) { return visible(t, db[t] || []).map((r) => ({ ...r })); },
     async insert(t, row) {
       const now = new Date().toISOString(), m = me();

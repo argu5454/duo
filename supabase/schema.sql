@@ -220,3 +220,10 @@ alter publication supabase_realtime add table
   public.members, public.routines, public.routine_marks, public.todos, public.todo_marks,
   public.wishes, public.wish_reservations, public.movies, public.movie_ratings,
   public.daily_photos, public.pokes;
+
+-- ---------- Foto sorpresa (aplicado como migración aparte) ----------
+-- settings.photo_from (10:00), photo_to (19:00), photo_hours (4)
+-- private.photo_window(d): hora de inicio al azar por día, estable para los dos (md5 del día + código)
+-- public.photo_status(d): 'antes' | 'abierta' | 'cerrada' (solo revela la hora cuando ya ha llegado)
+-- private.photo_open(d): la política de subida solo deja insertar dentro de la ventana de 4 h
+-- Las funciones auxiliares viven en el esquema private (no expuesto por la API).

@@ -32,7 +32,7 @@ const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quier
 /* ================= estado ================= */
 let api, user;
 const S = Object.fromEntries(TABLES.map((t) => [t, []]));
-let me = null, partner = null, view = 'hoy', urls = {}, postedToday = [];
+let me = null, partner = null, view = 'hoy', urls = {}, postedToday = [], photoSt = { state: 'cerrada' };
 const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false };
 
 const member = (id) => S.members.find((m) => m.id === id);
@@ -59,17 +59,20 @@ async function enter() {
   api.onChange(onRemote);
   route();
   registerSW();
-  setInterval(() => { if (!document.hidden) render(); }, 5 * 60e3);
+  setInterval(async () => { if (document.hidden) return; if (photoSt.state !== 'cerrada' || photoDay !== today()) { photoDay = today(); await refreshPosted(); } if (view === 'hoy') render(); }, 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
 }
 async function loadAll() { const res = await Promise.all(TABLES.map((t) => api.loadTable(t))); TABLES.forEach((t, i) => { S[t] = res[i]; }); await refreshPosted(); await loadUrls(); }
 async function refreshAll() { try { await loadAll(); render(); } catch {} }
-async function refreshPosted() { try { postedToday = await api.whoPosted(dayStr(today())); } catch { postedToday = []; } }
+async function refreshPosted() {
+  try { postedToday = await api.whoPosted(dayStr(today())); } catch { postedToday = []; }
+  try { photoSt = await api.photoStatus(dayStr(today())); } catch { photoSt = { state: 'cerrada' }; }
+}
 async function loadUrls() {
   const paths = [...S.daily_photos.map((p) => p.path), ...S.wishes.map((w) => w.image_path)].filter((p) => p && !urls[p]);
   if (paths.length) Object.assign(urls, await api.urls(paths));
 }
-const pending = new Set(); let tRemote = null;
+const pending = new Set(); let tRemote = null, photoDay = null;
 function onRemote(table, payload) {
   if (table === '__auth') return location.reload();
   if (table === 'pokes' && payload && payload.eventType === 'INSERT' && payload.new && payload.new.from_id !== me.id) toast(`${nameOf(payload.new.from_id)} te ha mandado un toque`);
@@ -234,14 +237,17 @@ function vHoy() {
   ${installHint()}
   <div class="grid">
     <section class="card">
-      <div class="row" style="justify-content:space-between"><h2>Foto del día</h2><span class="small b mute">${mine ? 'Hecha hoy' : 'Cada uno sube una'}</span></div>
+      <div class="row" style="justify-content:space-between"><h2>Foto del día</h2><span class="small b ${photoSt.state === 'abierta' && !mine ? 'st late' : 'mute'}">${esc(photoHeader(mine))}</span></div>
       <div class="photos">
-        ${mine ? photoBox(mine, 'Tú') : photoBox(null, '', { upload: true })}
+        ${mine ? photoBox(mine, 'Tú')
+          : photoSt.state === 'abierta' ? photoBox(null, '', { upload: true })
+          : photoSt.state === 'antes' ? photoBox(null, '', { locked: 'Aún no ha sonado', who: me.id })
+          : photoBox(null, '', { empty: 'Hoy se pasó la hora' })}
         ${!partner ? photoBox(null, '', { empty: 'Tu pareja aún no se ha unido' })
-          : mine ? (theirs ? photoBox(theirs, pName) : photoBox(null, '', { empty: `${pName} aún no ha subido la suya` }))
-          : photoBox(null, '', { locked: theyPosted ? `${pName} ya ha subido la suya. Sube la tuya para verla` : `${pName} aún no ha subido la suya`, who: partner.id })}
+          : mine ? (theirs ? photoBox(theirs, pName) : photoBox(null, '', { empty: photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} no la subió a tiempo` }))
+          : photoBox(null, '', { locked: photoSt.state === 'antes' ? 'Aún no ha sonado' : theyPosted ? (photoSt.state === 'abierta' ? `${pName} ya ha subido la suya. Sube la tuya para verla` : `${pName} subió la suya, pero sin la tuya queda bloqueada`) : (photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} tampoco la subió`), who: partner.id })}
       </div>
-      ${mine ? '' : `<p class="small mute" style="margin:10px 0 0">La de ${esc(pName)} se desbloquea cuando subes la tuya.</p>`}
+      <p class="small mute" style="margin:10px 0 0">${photoSt.state === 'antes' ? 'Cada día suena a una hora sorpresa entre las 10:00 y las 19:00, y tenéis 4 horas para subirla.' : mine ? '' : photoSt.state === 'abierta' ? `La de ${esc(pName)} se desbloquea cuando subes la tuya.` : 'Mañana, otra oportunidad.'}</p>
     </section>
     ${sug ? `<section class="card"><h2>¿Y si…?</h2><p class="b" style="margin:6px 0 10px">${esc(sug.txt)}</p><div class="row" style="justify-content:space-between"><span class="small mute b">De vuestra lista de cosas que hacer</span><a class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;text-decoration:none;color:var(--ink)" href="#planes" data-act="goCosas">Ver lista</a></div></section>` : ''}
     <section class="card"><h2>Planes que tocan</h2>
@@ -251,6 +257,13 @@ function vHoy() {
       <button class="btn btn-wide" data-act="poke" ${partner ? '' : 'disabled'}>Mandar un toque${partner ? ' a ' + esc(partner.name) : ''}</button></section>
     ${yearAgo.length ? `<section class="card"><h2>Hace un año</h2><div class="mini" style="margin-top:10px">${yearAgo.map((p) => photoBox(p, nameOf(p.user_id))).join('')}</div></section>` : ''}
   </div>`;
+}
+function photoHeader(mine) {
+  if (mine) return 'Hecha hoy';
+  if (photoSt.state === 'antes') return 'Hoy, a hora sorpresa';
+  if (photoSt.state === 'cerrada') return 'Cerrada hasta mañana';
+  const left = Math.max(0, Date.parse(photoSt.ends) - Date.now()), hh = Math.floor(left / 36e5), mm = Math.floor(left % 36e5 / 6e4);
+  return `¡Ya! Quedan ${hh ? hh + ' h ' : ''}${mm} min`;
 }
 function suggestion() {
   const reps = S.todos.filter((t) => t.repeatable).map((t) => { const ms = S.todo_marks.filter((m) => m.todo_id === t.id); const last = ms.length ? Math.max(...ms.map((m) => Date.parse(m.at))) : null; return { t, last }; });
@@ -460,6 +473,8 @@ const rnd = () => Math.random().toString(36).slice(2, 10);
 async function uploadDaily(file) {
   const ts = dayStr(today());
   if (S.daily_photos.some((p) => p.user_id === me.id && p.day === ts)) return toast('Ya has subido la de hoy');
+  await refreshPosted();
+  if (photoSt.state !== 'abierta') { render(); return toast(photoSt.state === 'antes' ? 'Aún no ha llegado la hora de la foto' : 'Se ha pasado la hora de hoy'); }
   toast('Subiendo foto…');
   try {
     const blob = await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82);
