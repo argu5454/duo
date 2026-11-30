@@ -1,0 +1,603 @@
+import { APP_NAME } from './config.js';
+import { createApi, TABLES } from './api.js';
+
+/* ================= utilidades ================= */
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const DAY = 864e5;
+const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DIA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const dn = (t) => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); };
+const dDate = (n) => { const u = new Date(n * DAY); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 12); };
+const dayStr = (n) => { const d = dDate(n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+const strDn = (s) => { const [y, m, d] = s.split('-').map(Number); return dn(new Date(y, m - 1, d, 12)); };
+const sd = (n) => { const d = dDate(n); return `${d.getDate()} ${MES[d.getMonth()].slice(0, 3)}`; };
+const today = () => dn(Date.now());
+const ago = (t) => { const days = today() - dn(t); return days <= 0 ? 'hoy' : days === 1 ? 'ayer' : days < 30 ? `hace ${days} días` : days < 365 ? `hace ${Math.round(days / 30)} meses` : `hace ${Math.round(days / 365)} años`; };
+const LS = { get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } }, set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} } };
+const ICON = {
+  hoy: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
+  planes: '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
+  quiero: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>',
+  pelis: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4M10 9l4 2-4 2z"/>',
+  recuerdos: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'
+};
+const svg = (p, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}>${p}</svg>`;
+const CAMERA = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
+const LOCK = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
+const FLAME = '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>';
+const CHECK = '<path d="M5 12l4 4 10-10"/>';
+const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quiero', 'Quiero'], ['pelis', 'Pelis y series', 'Pelis'], ['recuerdos', 'Recuerdos']];
+
+/* ================= estado ================= */
+let api, user;
+const S = Object.fromEntries(TABLES.map((t) => [t, []]));
+let me = null, partner = null, view = 'hoy', urls = {}, postedToday = [];
+const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false };
+
+const member = (id) => S.members.find((m) => m.id === id);
+const nameOf = (id) => (id == null ? 'Los dos' : member(id)?.name || 'Alguien');
+const bothColor = () => S.settings[0]?.both_color || '#7b1e2e';
+const colorOf = (id) => (id == null ? bothColor() : member(id)?.color || '#7b1e2e');
+
+/* ================= arranque ================= */
+boot();
+async function boot() {
+  document.title = APP_NAME;
+  try { api = await createApi(); } catch (e) { return fatal('No se ha podido cargar la app. Revisa la conexión y vuelve a abrirla.'); }
+  user = await api.session();
+  if (!user) return renderLogin();
+  await enter();
+}
+async function enter() {
+  try { await loadAll(); } catch (e) { return fatal('No llego a los datos: ' + e.message); }
+  if (!member(user.id)) return renderJoin();
+  me = member(user.id); partner = S.members.find((m) => m.id !== me.id) || null;
+  $('#gate').innerHTML = ''; $('#app').hidden = false;
+  $('#brand').textContent = APP_NAME;
+  window.addEventListener('hashchange', route);
+  api.onChange(onRemote);
+  route();
+  registerSW();
+  setInterval(() => { if (!document.hidden) render(); }, 5 * 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+}
+async function loadAll() { const res = await Promise.all(TABLES.map((t) => api.loadTable(t))); TABLES.forEach((t, i) => { S[t] = res[i]; }); await refreshPosted(); await loadUrls(); }
+async function refreshAll() { try { await loadAll(); render(); } catch {} }
+async function refreshPosted() { try { postedToday = await api.whoPosted(dayStr(today())); } catch { postedToday = []; } }
+async function loadUrls() {
+  const paths = [...S.daily_photos.map((p) => p.path), ...S.wishes.map((w) => w.image_path)].filter((p) => p && !urls[p]);
+  if (paths.length) Object.assign(urls, await api.urls(paths));
+}
+const pending = new Set(); let tRemote = null;
+function onRemote(table, payload) {
+  if (table === '__auth') return location.reload();
+  if (table === 'pokes' && payload && payload.eventType === 'INSERT' && payload.new && payload.new.from_id !== me.id) toast(`${nameOf(payload.new.from_id)} te ha mandado un toque`);
+  pending.add(table);
+  clearTimeout(tRemote);
+  tRemote = setTimeout(async () => {
+    const ts = pending.has('*') || pending.has('blobs') ? TABLES : [...pending].filter((t) => TABLES.includes(t));
+    pending.clear();
+    try {
+      const res = await Promise.all(ts.map((t) => api.loadTable(t)));
+      ts.forEach((t, i) => { S[t] = res[i]; });
+      if (ts.includes('daily_photos')) await refreshPosted();
+      await loadUrls();
+      me = member(user.id) || me; partner = S.members.find((m) => m.id !== me.id) || partner;
+      render();
+    } catch {}
+  }, 250);
+}
+function fatal(msg) { $('#gate').innerHTML = `<div class="gate"><div class="sheet"><div class="logo">${esc(APP_NAME)}</div><p>${esc(msg)}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`; }
+
+/* ================= entrar / unirse ================= */
+function renderLogin(mode = 'in', msg = '') {
+  $('#gate').innerHTML = `<div class="gate"><form class="sheet" id="fAuth">
+    <div class="logo">${esc(APP_NAME)}</div>
+    <p class="mute b" style="margin-top:0">${mode === 'in' ? 'Entra con tu cuenta' : 'Crea tu cuenta'}</p>
+    ${msg ? `<p class="alert" style="background:var(--soft);color:var(--ink)">${esc(msg)}</p>` : ''}
+    <label class="f" for="aEmail">Correo</label><input class="f" id="aEmail" type="email" autocomplete="email" required>
+    <label class="f" for="aPass">Contraseña</label><input class="f" id="aPass" type="password" minlength="6" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}" required>
+    <div class="foot"><button type="button" class="btn2" id="aSwitch">${mode === 'in' ? 'Crear cuenta' : 'Ya tengo cuenta'}</button><button class="btn" type="submit">${mode === 'in' ? 'Entrar' : 'Crear'}</button></div>
+  </form></div>`;
+  $('#aSwitch').onclick = () => renderLogin(mode === 'in' ? 'up' : 'in');
+  $('#fAuth').onsubmit = async (e) => {
+    e.preventDefault(); const b = e.submitter; b.disabled = true;
+    const email = $('#aEmail').value.trim(), pw = $('#aPass').value;
+    try {
+      if (mode === 'in') { await api.signIn(email, pw); user = await api.session(); await enter(); }
+      else { const r = await api.signUp(email, pw); if (r === 'confirm') return renderLogin('in', 'Te hemos mandado un correo. Pulsa el enlace para confirmar la cuenta y luego entra aquí.'); user = await api.session(); await enter(); }
+    } catch (err) { renderLogin(mode, traduce(err.message)); }
+  };
+}
+function traduce(m) {
+  if (/Invalid login/i.test(m)) return 'Correo o contraseña incorrectos.';
+  if (/already registered/i.test(m)) return 'Ese correo ya tiene cuenta. Entra con él.';
+  if (/Email not confirmed/i.test(m)) return 'Falta confirmar el correo: busca el mensaje en tu bandeja (o en spam).';
+  if (/Password should/i.test(m)) return 'La contraseña tiene que tener al menos 6 caracteres.';
+  return m;
+}
+const PALETTE = ['#2c4a7a', '#c2185b', '#0f766e', '#6d28d9', '#b45309', '#1f2937'];
+function renderJoin(msg = '') {
+  const taken = S.members.map((m) => m.color);
+  let pick = PALETTE.find((c) => !taken.includes(c)) || PALETTE[0];
+  $('#gate').innerHTML = `<div class="gate"><form class="sheet" id="fJoin">
+    <div class="logo">${esc(APP_NAME)}</div>
+    <p class="mute b" style="margin-top:0">Último paso: únete a la pareja</p>
+    ${msg ? `<p class="alert">${esc(msg)}</p>` : ''}
+    <label class="f" for="jName">Tu nombre</label><input class="f" id="jName" maxlength="24" required>
+    <label class="f">Tu color</label><div class="swatches" id="jCol">${PALETTE.map((c) => `<button type="button" data-c="${c}" style="--c:${c}" aria-label="Color ${c}" aria-pressed="${c === pick}"></button>`).join('')}</div>
+    <label class="f" for="jCode">Código de invitación</label><input class="f" id="jCode" autocapitalize="characters" autocomplete="off" required>
+    <div class="foot"><button type="button" class="btn2" id="jOut">Salir</button><button class="btn" type="submit">Unirme</button></div>
+  </form></div>`;
+  $('#jCol').onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; pick = b.dataset.c; for (const x of $('#jCol').children) x.setAttribute('aria-pressed', String(x === b)); };
+  $('#jOut').onclick = async () => { await api.signOut(); location.reload(); };
+  $('#fJoin').onsubmit = async (e) => {
+    e.preventDefault();
+    try { await api.join($('#jCode').value.trim().toUpperCase(), $('#jName').value.trim(), pick); await enter(); }
+    catch (err) { renderJoin(err.message); }
+  };
+}
+
+/* ================= navegación ================= */
+function route() {
+  const h = location.hash.replace('#', '');
+  view = SECTIONS.some((s) => s[0] === h) ? h : 'hoy';
+  $('#sideLinks').innerHTML = SECTIONS.map(([k, l]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${l}</a>`).join('');
+  $('#tabs').innerHTML = SECTIONS.map(([k, l, s]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${s || l}</a>`).join('');
+  $('#sideMe').textContent = `${me.name} · Ajustes`;
+  render(); window.scrollTo(0, 0);
+}
+function render() {
+  if (!me) return;
+  const late = lateRoutines();
+  document.title = late.length ? `(${late.length}) ${APP_NAME}` : APP_NAME;
+  if ('setAppBadge' in navigator) { (late.length ? navigator.setAppBadge(late.length) : navigator.clearAppBadge()).catch(() => {}); }
+  const v = { hoy: vHoy, planes: vPlanes, quiero: vQuiero, pelis: vPelis, recuerdos: vRecuerdos }[view];
+  $('#view').innerHTML = v();
+  if (view === 'planes' && ui.addTodo) bindTodoForm();
+}
+
+/* ================= rutinas: lógica de periodos ================= */
+const mi = (n) => { const d = dDate(n); return d.getFullYear() * 12 + d.getMonth(); };
+const miStart = (m) => dn(new Date(Math.floor(m / 12), m % 12, 1, 12));
+const monday = (n) => n - (dDate(n).getDay() + 6) % 7;
+function win(r, d, o = 0) {
+  const n = Math.max(1, r.n || 1), u = r.unit || 'm', a = dn(r.start_at || r.created_at);
+  if (u === 'm') { const A = mi(a), k = Math.floor((mi(d) - A) / n) + o, s = A + k * n; return { s: miStart(s), e: miStart(s + n) }; }
+  if (u === 'w') { const A = monday(a), L = 7 * n, k = Math.floor((d - A) / L) + o; return { s: A + k * L, e: A + (k + 1) * L }; }
+  const k = Math.floor((d - a) / n) + o; return { s: a + k * n, e: a + (k + 1) * n };
+}
+function wLabel(r, w) {
+  const a = dDate(w.s), b = dDate(w.e - 1);
+  if ((r.unit || 'm') === 'm') return (r.n || 1) === 1 ? `${MES[a.getMonth()]} ${a.getFullYear()}` : `${MES[a.getMonth()].slice(0, 3)} – ${MES[b.getMonth()].slice(0, 3)}`;
+  return w.e - w.s === 1 ? sd(w.s) : `${sd(w.s)} – ${sd(w.e - 1)}`;
+}
+const UN = { d: ['día', 'días', 'al día'], w: ['semana', 'semanas', 'a la semana'], m: ['mes', 'meses', 'al mes'] };
+const freqTxt = (r) => { const v = r.target || 1, n = r.n || 1, u = r.unit || 'm'; return `${v} ${v === 1 ? 'vez' : 'veces'} ${n === 1 ? UN[u][2] : 'cada ' + n + ' ' + UN[u][1]}`; };
+const marksOf = (r) => S.routine_marks.filter((m) => m.routine_id === r.id);
+const countIn = (r, w) => marksOf(r).filter((m) => { const x = dn(m.at); return x >= w.s && x < w.e; }).length;
+function rstate(r) {
+  const t = today(), w = win(r, t), c = countIn(r, w), goal = r.target || 1, left = w.e - t;
+  const p = win(r, t, -1), cre = dn(r.created_at || r.start_at);
+  const late = cre <= p.s + Math.floor((p.e - p.s) / 2) && countIn(r, p) < goal;
+  let txt, k = '';
+  if (c >= goal) { txt = '¡Cumplido en este periodo!'; k = 'ok'; }
+  else if (left <= Math.max(1, Math.ceil((w.e - w.s) * 0.25))) { txt = left === 1 ? 'Último día para cumplirlo' : `Quedan ${left} días y vais ${c}/${goal}`; k = 'late'; }
+  else txt = `Quedan ${left} días`;
+  return { w, c, goal, late, pc: countIn(r, p), p, txt, k, left };
+}
+const lateRoutines = () => S.routines.map((r) => ({ r, s: rstate(r) })).filter((x) => x.s.late);
+
+/* ================= racha de fotos ================= */
+function streak() {
+  const byDay = {};
+  for (const p of S.daily_photos) (byDay[p.day] = byDay[p.day] || new Set()).add(p.user_id);
+  const ids = S.members.map((m) => m.id);
+  const both = (n) => { const s = byDay[dayStr(n)]; return s && ids.length === 2 && ids.every((i) => s.has(i)); };
+  const days = Object.keys(byDay).map(strDn);
+  if (!days.length) return 0;
+  const first = Math.min(...days);
+  let d = today(), count = 0; const used = new Set();
+  if (both(d)) count++;
+  d--;
+  while (d >= first) {
+    if (both(d)) count++;
+    else { const wk = monday(d); if (used.has(wk)) break; used.add(wk); }
+    d--;
+  }
+  return count;
+}
+
+/* ================= HOY ================= */
+function photoBox(p, label, opts = {}) {
+  if (p && urls[p.path]) return `<div class="ph"><img src="${esc(urls[p.path])}" alt="${esc(label)}" loading="lazy"><span class="cap">${esc(label)}</span></div>`;
+  if (p) return `<div class="ph" style="background:${colorOf(p.user_id)};color:#fff">${esc(label)}</div>`;
+  if (opts.upload) return `<label class="ph drop">${svg(CAMERA)}Sube tu foto<input type="file" accept="image/*" data-upload="daily" aria-label="Subir mi foto del día"></label>`;
+  if (opts.locked) return `<div class="ph lock" style="--c:${colorOf(opts.who)}">${svg(LOCK)}${esc(opts.locked)}</div>`;
+  return `<div class="ph">${esc(opts.empty || 'Todavía nada')}</div>`;
+}
+function vHoy() {
+  const t = today(), ts = dayStr(t), d = dDate(t);
+  const mine = S.daily_photos.find((p) => p.user_id === me.id && p.day === ts);
+  const theirs = partner && S.daily_photos.find((p) => p.user_id === partner.id && p.day === ts);
+  const theyPosted = partner && postedToday.includes(partner.id);
+  const pName = partner ? partner.name : 'Tu pareja';
+  const st = streak();
+  const pend = S.routines.map((r) => ({ r, s: rstate(r) })).filter((x) => x.s.c < x.s.goal).sort((a, b) => a.s.left - b.s.left).slice(0, 3);
+  const sug = suggestion();
+  const lastPoke = S.pokes.find((p) => p.from_id !== me.id);
+  const yearAgo = S.daily_photos.filter((p) => p.day === dayStr(dn(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), 12))));
+  return `
+  <div class="top"><div><h1>Hola, ${esc(me.name)}</h1><p>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}</p></div>
+    <span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span></div>
+  ${installHint()}
+  <div class="grid">
+    <section class="card">
+      <div class="row" style="justify-content:space-between"><h2>Foto del día</h2><span class="small b mute">${mine ? 'Hecha hoy' : 'Cada uno sube una'}</span></div>
+      <div class="photos">
+        ${mine ? photoBox(mine, 'Tú') : photoBox(null, '', { upload: true })}
+        ${!partner ? photoBox(null, '', { empty: 'Tu pareja aún no se ha unido' })
+          : mine ? (theirs ? photoBox(theirs, pName) : photoBox(null, '', { empty: `${pName} aún no ha subido la suya` }))
+          : photoBox(null, '', { locked: theyPosted ? `${pName} ya ha subido la suya. Sube la tuya para verla` : `${pName} aún no ha subido la suya`, who: partner.id })}
+      </div>
+      ${mine ? '' : `<p class="small mute" style="margin:10px 0 0">La de ${esc(pName)} se desbloquea cuando subes la tuya.</p>`}
+    </section>
+    ${sug ? `<section class="card"><h2>¿Y si…?</h2><p class="b" style="margin:6px 0 10px">${esc(sug.txt)}</p><div class="row" style="justify-content:space-between"><span class="small mute b">De vuestra lista de cosas que hacer</span><a class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;text-decoration:none;color:var(--ink)" href="#planes" data-act="goCosas">Ver lista</a></div></section>` : ''}
+    <section class="card"><h2>Planes que tocan</h2>
+      <div class="stack" style="margin-top:10px">${pend.length ? pend.map(({ r, s }) => `<div class="row" style="border-left:6px solid ${colorOf(r.who)};padding-left:10px;flex-wrap:nowrap"><div style="flex:1"><b>${esc(r.title)}</b><div class="st ${s.k}">${esc(s.txt)} · ${esc(nameOf(r.who))}</div></div><b class="count" style="--c:${colorOf(r.who)}">${s.c}/${s.goal}</b><button class="plus" style="--c:${colorOf(r.who)};min-height:40px;padding:0 14px" data-act="rplus" data-id="${esc(r.id)}">+1</button></div>`).join('') : '<p class="mute" style="margin:0">Todo cumplido por ahora.</p>'}</div>
+    </section>
+    <section class="card"><h2>Un toque</h2><p class="small mute" style="margin:4px 0 10px">${lastPoke ? `${esc(nameOf(lastPoke.from_id))} te mandó uno ${esc(ago(lastPoke.at))}` : 'Para decir «estoy pensando en ti» sin escribir nada.'}</p>
+      <button class="btn btn-wide" data-act="poke" ${partner ? '' : 'disabled'}>Mandar un toque${partner ? ' a ' + esc(partner.name) : ''}</button></section>
+    ${yearAgo.length ? `<section class="card"><h2>Hace un año</h2><div class="mini" style="margin-top:10px">${yearAgo.map((p) => photoBox(p, nameOf(p.user_id))).join('')}</div></section>` : ''}
+  </div>`;
+}
+function suggestion() {
+  const reps = S.todos.filter((t) => t.repeatable).map((t) => { const ms = S.todo_marks.filter((m) => m.todo_id === t.id); const last = ms.length ? Math.max(...ms.map((m) => Date.parse(m.at))) : null; return { t, last }; });
+  const old = reps.filter((x) => x.last && today() - dn(x.last) >= 21).sort((a, b) => a.last - b.last)[0];
+  if (old) return { txt: `Hace ${today() - dn(old.last)} días de la última vez: ${old.t.title}` };
+  const once = S.todos.filter((t) => !t.repeatable && !t.done_at);
+  if (once.length) { const t = once[today() % once.length]; return { txt: `Lo tenéis pendiente: ${t.title}` }; }
+  return null;
+}
+let deferredInstall = null;
+window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferredInstall = e; if (view === 'hoy') render(); });
+function installHint() {
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+  if (standalone || LS.get('duo.hideInstall', false)) return '';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+  if (ios) return `<div class="install">Para tenerla como app: pulsa <b>Compartir</b> abajo en Safari y luego <b>Añadir a pantalla de inicio</b>. <button class="small" data-act="hideInstall" style="min-height:32px;padding:0 8px;text-decoration:underline">Ocultar</button></div>`;
+  if (deferredInstall) return `<div class="install row" style="justify-content:space-between">Instálala como app en este dispositivo.<button class="btn" data-act="install">Instalar</button></div>`;
+  return '';
+}
+
+/* ================= PLANES ================= */
+function vPlanes() {
+  return `<div class="top"><div><h1>Planes</h1></div>${ui.planes === 'rutinas' ? '<button class="btn round" data-act="rnew" aria-label="Añadir rutina">+</button>' : ''}</div>
+  <div class="seg" role="group" aria-label="Tipo"><button data-act="planesTab" data-v="rutinas" aria-pressed="${ui.planes === 'rutinas'}">Rutinas</button><button data-act="planesTab" data-v="cosas" aria-pressed="${ui.planes === 'cosas'}">Cosas que hacer</button></div>
+  ${ui.planes === 'rutinas' ? vRutinas() : vCosas()}`;
+}
+function vRutinas() {
+  const all = S.routines.map((r) => ({ r, s: rstate(r) }));
+  const late = all.filter((x) => x.s.late);
+  const f = ui.rutFilter, opts = [['all', 'Todo', null], ...S.members.map((m) => [m.id, m.name, m.color]), ['both', 'Los dos', bothColor()]];
+  const cnt = (k) => k === 'all' ? all.length : all.filter((x) => (k === 'both' ? x.r.who == null : x.r.who === k)).length;
+  const list = all.filter((x) => f === 'all' || (f === 'both' ? x.r.who == null : x.r.who === f))
+    .sort((a, b) => (a.s.c >= a.s.goal) - (b.s.c >= b.s.goal) || b.s.late - a.s.late || a.s.left - b.s.left);
+  return `${late.length ? `<div class="alert" role="alert"><b>${late.length === 1 ? 'Hay una rutina que no cumplisteis' : `Hay ${late.length} rutinas que no cumplisteis`}</b><br>${late.map((x) => `${esc(x.r.title)} · ${x.s.pc}/${x.s.goal} en ${esc(wLabel(x.r, x.s.p))}`).join('<br>')}</div>` : ''}
+  <div class="chips" role="group" aria-label="Filtrar">${opts.map(([k, l, c]) => `<button data-act="rfilter" data-v="${esc(k)}" aria-pressed="${f === k}">${c ? `<i style="--c:${c}"></i>` : ''}${esc(l)} <span class="mute">${cnt(k)}</span></button>`).join('')}</div>
+  <div class="stack">${list.length ? list.map(({ r, s }) => `<article class="rut ${s.late ? 'late' : ''}" style="--c:${colorOf(r.who)}">
+    <div class="row" style="flex-wrap:nowrap;align-items:flex-start"><h3>${esc(r.title)}</h3><span class="count ${''}">${s.c}/${s.goal}</span><button class="more" data-act="redit" data-id="${esc(r.id)}" aria-label="Editar ${esc(r.title)}">···</button></div>
+    <div class="row small" style="margin:2px 0 10px"><span class="who" style="--c:${colorOf(r.who)}">${esc(nameOf(r.who))}</span><span class="b">${esc(wLabel(r, s.w))}</span><span class="st ${s.k}">${esc(s.txt)}</span><span class="mute">${esc(freqTxt(r))}</span></div>
+    <div class="row"><button class="plus" data-act="rplus" data-id="${esc(r.id)}">+1 hoy</button>${s.c ? `<button class="btn2" data-act="rminus" data-id="${esc(r.id)}" aria-label="Quitar la última de este periodo">−1</button>` : ''}
+      <span class="small mute">${esc(r.note || '')}</span></div></article>`).join('')
+    : `<div class="empty card">Aún no hay rutinas. Ideas: cenar fuera 1 vez al mes, peli y manta cada 2 semanas, flores 1 vez al mes.<br><br><button class="btn" data-act="rnew">Añadir la primera</button></div>`}</div>`;
+}
+function vCosas() {
+  const todo = S.todos.filter((t) => t.repeatable || !t.done_at).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const done = S.todos.filter((t) => !t.repeatable && t.done_at).sort((a, b) => b.done_at.localeCompare(a.done_at));
+  const info = (t) => { if (!t.repeatable) return 'Al hacerla pasa a «Ya lo hicimos»'; const ms = S.todo_marks.filter((m) => m.todo_id === t.id); if (!ms.length) return 'Aún no la habéis hecho'; const last = ms.reduce((a, b) => (a.at > b.at ? a : b)); return `Hecha ${ms.length} ${ms.length === 1 ? 'vez' : 'veces'} · última ${ago(last.at)}`; };
+  return `${ui.addTodo ? `<form class="card stack" id="fTodo" style="border:2px solid var(--wine);margin-bottom:10px">
+      <label class="f" for="tdTitle" style="margin:0">¿Qué queréis hacer?</label><input class="f" id="tdTitle" maxlength="80" required placeholder="Grabar el mechero, sesión de fotos…">
+      <div class="opts" id="tdKind"><button type="button" data-v="once" aria-pressed="true">Una vez</button><button type="button" data-v="rep" aria-pressed="false">Se puede repetir</button></div>
+      <div class="foot" style="margin-top:4px"><button type="button" class="btn2" data-act="todoCancel">Cancelar</button><button class="btn" type="submit">Guardar</button></div></form>`
+    : `<button class="btn2 btn-wide" style="border:2px dashed var(--line);margin-bottom:10px;color:var(--wineInk)" data-act="todoAdd">+ Añadir algo que queremos hacer</button>`}
+  <div class="stack">${todo.length ? todo.map((t) => `<div class="item"><div class="tx"><b>${esc(t.title)}</b><div class="row small" style="gap:6px;margin-top:2px"><span class="tag" ${t.repeatable ? 'style="background:light-dark(#e3ecf7,#1c2a40);color:light-dark(#2c4a7a,#9fbbe6)"' : ''}>${t.repeatable ? 'Se repite' : 'Una vez'}</span><span class="mute b">${esc(info(t))}</span></div></div>
+      <button class="btn" style="min-height:40px;padding:0 14px" data-act="todoDone" data-id="${esc(t.id)}">Hecho</button><button class="more" data-act="todoEdit" data-id="${esc(t.id)}" aria-label="Editar ${esc(t.title)}">···</button></div>`).join('')
+    : '<div class="empty">Nada pendiente. Añadid cosas que os apetezca hacer algún día.</div>'}</div>
+  <div class="row" style="justify-content:space-between;margin:18px 0 4px"><h2 style="font-size:18px">Ya lo hicimos</h2><span class="small mute b">${done.length}</span></div>
+  <div>${done.length ? done.map((t) => `<div class="done-row">${svg(CHECK)}<span style="flex:1" class="b">${esc(t.title)}</span><span class="small mute b">${esc(sd(dn(t.done_at)))}</span><button class="more" data-act="todoUndo" data-id="${esc(t.id)}" aria-label="Deshacer ${esc(t.title)}" title="Volver a pendientes">↺</button></div>`).join('') : '<p class="small mute">Aquí irán las cosas de una sola vez cuando las hagáis.</p>'}</div>`;
+}
+
+/* ================= LO QUE QUIERO ================= */
+function vQuiero() {
+  const pName = partner ? partner.name : 'tu pareja';
+  const tab = ui.quiero;
+  return `<div class="top"><div><h1>Lo que quiero</h1></div></div>
+  <div class="seg" role="group" aria-label="De quién"><button data-act="quieroTab" data-v="suyo" aria-pressed="${tab === 'suyo'}">Lo de ${esc(pName)}</button><button data-act="quieroTab" data-v="mio" aria-pressed="${tab === 'mio'}">Lo mío</button></div>
+  ${tab === 'suyo' ? vQuieroSuyo() : vQuieroMio()}`;
+}
+const wishImg = (w) => w.image_path && urls[w.image_path] ? `<img src="${esc(urls[w.image_path])}" alt="" loading="lazy">` : '';
+const KIND = { captura: 'Captura', foto: 'Foto', enlace: 'Enlace', texto: 'Texto' };
+function vQuieroSuyo() {
+  if (!partner) return '<div class="empty card">Cuando tu pareja se una, aquí verás lo que le gustaría.</div>';
+  const list = S.wishes.filter((w) => w.owner === partner.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const mine = new Set(S.wish_reservations.map((r) => r.wish_id));
+  if (!list.length) return `<div class="empty card">${esc(partner.name)} aún no ha añadido nada.</div>`;
+  return `<p class="small mute b" style="margin:0 0 10px">Si marcas «Lo pillo yo», ${esc(partner.name)} no lo ve.</p>
+  <div class="wgrid">${list.map((w) => `<div class="wish">
+    <button class="img" data-act="zoom" data-id="${esc(w.id)}" style="background:${w.image_path ? 'var(--soft)' : colorOf(w.owner)}" aria-label="Ver ${esc(w.title)}">${wishImg(w)}<span>${KIND[w.kind]}</span></button>
+    <div class="bd"><b>${esc(w.title)}</b>${w.note ? `<span class="small mute">${esc(w.note)}</span>` : ''}
+      ${w.url && /^https:\/\//.test(w.url) ? `<a class="small b" href="${esc(w.url)}" target="_blank" rel="noopener">Abrir enlace</a>` : ''}
+      <button class="${mine.has(w.id) ? 'taken' : 'btn2'}" style="margin-top:auto;min-height:38px;font-size:14px" data-act="reserve" data-id="${esc(w.id)}">${mine.has(w.id) ? 'Lo pillas tú ✓' : 'Lo pillo yo'}</button></div></div>`).join('')}</div>`;
+}
+function vQuieroMio() {
+  const list = S.wishes.filter((w) => w.owner === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  return `<div class="opts" style="margin-bottom:12px">${Object.entries(KIND).map(([k, l]) => `<button data-act="wnew" data-v="${k}" style="min-height:56px">+ ${l}</button>`).join('')}</div>
+  <div class="stack">${list.length ? list.map((w) => `<div class="item">
+    <button class="poster" style="width:56px;height:56px;padding:0;border-radius:12px;position:relative;overflow:hidden;--c:${me.color}" data-act="zoom" data-id="${esc(w.id)}" aria-label="Ver ${esc(w.title)}">${wishImg(w) ? wishImg(w).replace('<img', '<img style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"') : 'Aa'}</button>
+    <div class="tx"><b>${esc(w.title)}</b><div class="small mute">${KIND[w.kind]}${w.note ? ' · ' + esc(w.note) : ''} · ${esc(ago(w.created_at))}</div></div>
+    <button class="more" data-act="wedit" data-id="${esc(w.id)}" aria-label="Editar ${esc(w.title)}">···</button></div>`).join('')
+    : '<div class="empty card">Añade capturas, fotos, enlaces o simplemente una frase de cosas que te gustan.</div>'}</div>
+  ${list.length ? `<p class="small mute">No ves si ${esc(partner ? partner.name : 'tu pareja')} ha reservado algo tuyo.</p>` : ''}`;
+}
+
+/* ================= PELIS ================= */
+function vPelis() {
+  const todo = S.movies.filter((m) => !m.seen_at).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  const seen = S.movies.filter((m) => m.seen_at).sort((a, b) => b.seen_at.localeCompare(a.seen_at));
+  const tab = ui.pelis;
+  const rating = (m, uid) => S.movie_ratings.find((r) => r.movie_id === m.id && r.user_id === uid)?.stars || 0;
+  return `<div class="top"><div><h1>Pelis y series</h1></div><button class="btn round" data-act="mnew" aria-label="Añadir peli o serie">+</button></div>
+  <div class="seg" role="group" aria-label="Lista"><button data-act="pelisTab" data-v="porver" aria-pressed="${tab === 'porver'}">Por ver · ${todo.length}</button><button data-act="pelisTab" data-v="vistas" aria-pressed="${tab === 'vistas'}">Vistas juntos · ${seen.length}</button></div>
+  ${tab === 'porver' ? `
+    ${todo.length > 1 ? `<button class="btn btn-wide" style="background:var(--ink);color:var(--card);margin-bottom:10px" data-act="mpick">¿Qué vemos hoy? Elegid al azar</button>` : ''}
+    ${ui.pick && todo.some((m) => m.id === ui.pick) ? `<div class="pick pop" style="margin-bottom:10px"><span class="small b" style="color:#f2c9d3">ESTA NOCHE TOCA</span><div style="font-size:21px;font-weight:900">${esc(todo.find((m) => m.id === ui.pick).title)}</div></div>` : ''}
+    <div class="stack">${todo.length ? todo.map((m) => `<div class="item"><div class="poster" style="--c:${colorOf(m.proposed_by)}">${m.kind === 'serie' ? 'S' : 'P'}</div>
+      <div class="tx"><b>${esc(m.title)}</b><div class="small mute b">${m.kind === 'serie' ? 'Serie' : 'Peli'} · la propuso ${esc(nameOf(m.proposed_by))}${m.note ? ' · ' + esc(m.note) : ''}</div></div>
+      <button class="btn2" style="min-height:40px;padding:0 12px" data-act="mseen" data-id="${esc(m.id)}">Vista</button><button class="more" data-act="medit" data-id="${esc(m.id)}" aria-label="Editar ${esc(m.title)}">···</button></div>`).join('')
+      : '<div class="empty card">Apuntad aquí lo que queréis ver juntos.</div>'}</div>`
+  : `<div class="stack">${seen.length ? seen.map((m) => `<div class="item" style="align-items:flex-start"><div class="poster" style="--c:${colorOf(m.proposed_by)}">${m.kind === 'serie' ? 'S' : 'P'}</div>
+      <div class="tx"><b>${esc(m.title)}</b><div class="small mute b">${m.kind === 'serie' ? 'Serie' : 'Peli'} · vista el ${esc(sd(dn(m.seen_at)))}</div>
+        <div class="row small" style="margin-top:4px;gap:4px"><span class="b" style="min-width:4.5em">Tu nota</span><span class="stars">${[1, 2, 3, 4, 5].map((n) => `<button class="${n <= rating(m, me.id) ? 'on' : ''}" data-act="mrate" data-id="${esc(m.id)}" data-v="${n}" aria-label="${n} estrellas">★</button>`).join('')}</span></div>
+        ${partner ? `<div class="small mute b">${esc(partner.name)}: ${rating(m, partner.id) ? '★'.repeat(rating(m, partner.id)) : 'sin nota todavía'}</div>` : ''}</div>
+      <button class="more" data-act="medit" data-id="${esc(m.id)}" aria-label="Editar ${esc(m.title)}">···</button></div>`).join('')
+    : '<div class="empty card">Cuando marquéis una como vista aparecerá aquí, con la nota de cada uno.</div>'}</div>`}`;
+}
+
+/* ================= RECUERDOS ================= */
+function vRecuerdos() {
+  const t = today(), d = dDate(t), m0 = dn(new Date(d.getFullYear(), d.getMonth(), 1, 12));
+  const inMonth = (iso) => dn(iso) >= m0;
+  const photos = S.daily_photos.filter((p) => strDn(p.day) >= m0).length;
+  const planes = S.routine_marks.filter((x) => inMonth(x.at)).length + S.todo_marks.filter((x) => inMonth(x.at)).length + S.todos.filter((x) => x.done_at && inMonth(x.done_at)).length;
+  const pelis = S.movies.filter((x) => x.seen_at && inMonth(x.seen_at)).length;
+  const byDay = {};
+  for (const p of S.daily_photos) (byDay[p.day] = byDay[p.day] || {})[p.user_id] = p;
+  const days = Object.keys(byDay).sort().reverse();
+  const shown = days.slice(0, ui.recLimit);
+  const yearAgo = S.daily_photos.filter((p) => p.day === dayStr(dn(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), 12))));
+  return `<div class="top"><div><h1>Recuerdos</h1></div></div>
+  <div class="grid">
+    <section class="sum"><div class="small b" style="color:#f2c9d3">RESUMEN DEL MES</div><h2 style="font-size:22px;margin:2px 0 12px">Vuestro ${MES[d.getMonth()]}</h2>
+      <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center">
+        <div><div class="n">${photos}</div><div class="l">fotos</div></div><div><div class="n">${planes}</div><div class="l">planes hechos</div></div>
+        <div><div class="n">${pelis}</div><div class="l">pelis</div></div><div><div class="n">${streak()}</div><div class="l">días de racha</div></div></div></section>
+    ${yearAgo.length ? `<section class="card"><h2>Hace un año</h2><div class="mini" style="margin-top:10px">${yearAgo.map((p) => photoBox(p, nameOf(p.user_id))).join('')}</div></section>` : ''}
+  </div>
+  <div class="row" style="justify-content:space-between;margin:20px 0 10px"><h2 style="font-size:19px">Fotos del día</h2><span class="small mute b">${esc(me.name)}${partner ? ' · ' + esc(partner.name) : ''}</span></div>
+  <div class="days">${shown.length ? shown.map((k) => { const n = strDn(k), dd = dDate(n); return `<div class="dayrow"><div style="text-align:center;line-height:1.1"><div style="font-size:19px;font-weight:900">${dd.getDate()}</div><div class="small mute b">${DIA[dd.getDay()]}${dd.getFullYear() !== d.getFullYear() ? ' ' + dd.getFullYear() : ''}</div><div class="small mute">${MES[dd.getMonth()].slice(0, 3)}</div></div>
+      ${photoBox(byDay[k][me.id], me.name, { empty: '—' })}${partner ? photoBox(byDay[k][partner.id], partner.name, { empty: byDay[k][me.id] ? '—' : 'Bloqueada' }) : ''}</div>`; }).join('')
+    : '<div class="empty card">Aquí se irán guardando vuestras fotos del día.</div>'}</div>
+  ${days.length > shown.length ? '<button class="btn2 btn-wide" style="margin-top:12px" data-act="recMore">Ver más días</button>' : ''}`;
+}
+
+/* ================= acciones ================= */
+document.addEventListener('click', async (e) => {
+  const el = e.target.closest('[data-act]'); if (!el) return;
+  const a = el.dataset.act, id = el.dataset.id, v = el.dataset.v;
+  const act = ACTIONS[a]; if (!act) return;
+  if (el.tagName === 'A' && a !== 'goCosas') e.preventDefault();
+  try { await act(id, v, el, e); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+});
+document.addEventListener('change', async (e) => {
+  const inp = e.target.closest('[data-upload]'); if (!inp || !inp.files || !inp.files[0]) return;
+  if (inp.dataset.upload === 'daily') await uploadDaily(inp.files[0]);
+});
+const ACTIONS = {
+  settings: openSettings,
+  hideInstall: () => { LS.set('duo.hideInstall', true); render(); },
+  install: async () => { if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; render(); } },
+  goCosas: () => { ui.planes = 'cosas'; },
+  poke: async (_, __, el) => { el.disabled = true; await api.insert('pokes', {}); toast(`Toque enviado a ${partner.name}`); setTimeout(() => { el.disabled = false; }, 4000); },
+  planesTab: (_, v) => { ui.planes = v; render(); },
+  rfilter: (_, v) => { ui.rutFilter = v; render(); },
+  rnew: () => routineForm(null),
+  redit: (id) => routineForm(S.routines.find((r) => r.id === id)),
+  rplus: async (id) => { const r = S.routines.find((x) => x.id === id); const row = await api.insert('routine_marks', { routine_id: id }); S.routine_marks.push(row); render(); toast(`¡Apuntado! ${r.title}`, async () => { await api.remove('routine_marks', { id: row.id }); S.routine_marks = S.routine_marks.filter((m) => m.id !== row.id); render(); }); },
+  rminus: async (id) => { const r = S.routines.find((x) => x.id === id), w = rstate(r).w; const ms = marksOf(r).filter((m) => { const x = dn(m.at); return x >= w.s && x < w.e; }).sort((a, b) => b.at.localeCompare(a.at)); if (!ms.length) return; await api.remove('routine_marks', { id: ms[0].id }); S.routine_marks = S.routine_marks.filter((m) => m.id !== ms[0].id); render(); toast('Quitada la última'); },
+  todoAdd: () => { ui.addTodo = true; render(); const f = $('#tdTitle'); if (f) f.focus(); },
+  todoCancel: () => { ui.addTodo = false; render(); },
+  todoDone: async (id) => {
+    const t = S.todos.find((x) => x.id === id);
+    if (t.repeatable) { const row = await api.insert('todo_marks', { todo_id: id }); S.todo_marks.push(row); render(); toast(`¡Hecho! ${t.title}`, async () => { await api.remove('todo_marks', { id: row.id }); S.todo_marks = S.todo_marks.filter((m) => m.id !== row.id); render(); }); }
+    else { const now = new Date().toISOString(); await api.update('todos', { id }, { done_at: now, done_by: me.id }); Object.assign(t, { done_at: now, done_by: me.id }); render(); toast(`¡Hecho! Pasa a «Ya lo hicimos»`, async () => { await api.update('todos', { id }, { done_at: null, done_by: null }); Object.assign(t, { done_at: null, done_by: null }); render(); }); }
+  },
+  todoUndo: async (id) => { const t = S.todos.find((x) => x.id === id); await api.update('todos', { id }, { done_at: null, done_by: null }); Object.assign(t, { done_at: null, done_by: null }); render(); toast('Vuelve a pendientes'); },
+  todoEdit: (id) => todoForm(S.todos.find((x) => x.id === id)),
+  quieroTab: (_, v) => { ui.quiero = v; render(); },
+  wnew: (_, v) => wishForm(null, v),
+  wedit: (id) => wishForm(S.wishes.find((w) => w.id === id)),
+  zoom: (id) => { const w = S.wishes.find((x) => x.id === id); if (!w) return; openModal(`<h2>${esc(w.title)}</h2>${w.image_path && urls[w.image_path] ? `<img class="lightbox" src="${esc(urls[w.image_path])}" alt="${esc(w.title)}" style="width:100%">` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}${w.url && /^https:\/\//.test(w.url) ? `<p><a href="${esc(w.url)}" target="_blank" rel="noopener">Abrir enlace</a></p>` : ''}<div class="foot"><button class="btn" data-close>Cerrar</button></div>`); },
+  reserve: async (id) => { const has = S.wish_reservations.some((r) => r.wish_id === id); if (has) { await api.remove('wish_reservations', { wish_id: id, by: me.id }); S.wish_reservations = S.wish_reservations.filter((r) => r.wish_id !== id); } else { S.wish_reservations.push(await api.insert('wish_reservations', { wish_id: id })); toast('Reservado. Solo lo ves tú'); } render(); },
+  pelisTab: (_, v) => { ui.pelis = v; render(); },
+  mnew: () => movieForm(null),
+  medit: (id) => movieForm(S.movies.find((m) => m.id === id)),
+  mpick: () => { const todo = S.movies.filter((m) => !m.seen_at); if (!todo.length) return; let p; do { p = todo[Math.floor(Math.random() * todo.length)].id; } while (todo.length > 1 && p === ui.pick); ui.pick = p; render(); },
+  mseen: async (id) => { const m = S.movies.find((x) => x.id === id), now = new Date().toISOString(); await api.update('movies', { id }, { seen_at: now }); m.seen_at = now; if (ui.pick === id) ui.pick = null; render(); toast(`«${m.title}» a vistas. Ponedle nota`, async () => { await api.update('movies', { id }, { seen_at: null }); m.seen_at = null; render(); }); },
+  mrate: async (id, v) => { const row = await api.upsert('movie_ratings', { movie_id: id, user_id: me.id, stars: +v }); S.movie_ratings = S.movie_ratings.filter((r) => !(r.movie_id === id && r.user_id === me.id)).concat(row); render(); },
+  recMore: () => { ui.recLimit += 21; render(); }
+};
+function bindTodoForm() {
+  const f = $('#fTodo'); if (!f || f.dataset.bound) return; f.dataset.bound = '1';
+  let rep = false;
+  $('#tdKind').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; rep = b.dataset.v === 'rep'; for (const x of $('#tdKind').children) x.setAttribute('aria-pressed', String(x === b)); };
+  f.onsubmit = async (e) => { e.preventDefault(); const title = $('#tdTitle').value.trim(); if (!title) return; try { S.todos.push(await api.insert('todos', { title: title.slice(0, 80), repeatable: rep })); ui.addTodo = false; render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
+}
+
+/* ================= foto del día ================= */
+async function compress(file, max = 1600, q = 0.82) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('No puedo leer esa imagen')); i.src = url; });
+    const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement('canvas'); c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    return await new Promise((res) => c.toBlob((b) => res(b), 'image/jpeg', q));
+  } finally { URL.revokeObjectURL(url); }
+}
+const rnd = () => Math.random().toString(36).slice(2, 10);
+async function uploadDaily(file) {
+  const ts = dayStr(today());
+  if (S.daily_photos.some((p) => p.user_id === me.id && p.day === ts)) return toast('Ya has subido la de hoy');
+  toast('Subiendo foto…');
+  try {
+    const blob = await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82);
+    const path = `daily/${ts}/${me.id}-${rnd()}.jpg`;
+    await api.upload(path, blob);
+    try { S.daily_photos.unshift(await api.insert('daily_photos', { day: ts, path })); }
+    catch (e) { await api.removeFile(path).catch(() => {}); throw e; }
+    S.daily_photos = await api.loadTable('daily_photos');
+    await refreshPosted(); await loadUrls(); render();
+    toast(partner && postedToday.includes(partner.id) ? `¡Subida! Ya puedes ver la de ${partner.name}` : '¡Subida!');
+  } catch (e) { toast('No se ha podido subir: ' + e.message); }
+}
+
+/* ================= formularios ================= */
+function openModal(html, onOpen) {
+  const m = $('#modal'); m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false;
+  const f = m.querySelector('input:not([type=file]),textarea'); if (f) setTimeout(() => f.focus(), 30);
+  onOpen && onOpen(m);
+}
+const closeModal = () => { $('#modal').hidden = true; $('#modal').innerHTML = ''; };
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
+const optsHtml = (id, opts, cur) => `<div class="opts" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
+const optsVal = (id) => $(`#${id} [aria-pressed=true]`)?.dataset.v;
+const bindOpts = (m) => m.querySelectorAll('.opts').forEach((o) => { o.onclick = (e) => { const b = e.target.closest('button'); if (!b) return; for (const x of o.children) x.setAttribute('aria-pressed', String(x === b)); }; });
+function dangerBtn(onConfirm) {
+  return (m) => { const b = m.querySelector('[data-del]'); if (!b) return; b.onclick = async () => { if (!b.dataset.sure) { b.dataset.sure = '1'; b.textContent = '¿Seguro? Pulsa otra vez'; return; } closeModal(); try { await onConfirm(); } catch (err) { toast('No se ha podido borrar: ' + err.message); } }; };
+}
+const num = (v, lo, hi) => Math.min(hi, Math.max(lo, parseInt(v, 10) || lo));
+
+function routineForm(r) {
+  const whoOpts = [['', 'Los dos'], ...S.members.map((m) => [m.id, m.name])];
+  openModal(`<form id="fR"><h2>${r ? 'Editar rutina' : 'Nueva rutina'}</h2>
+    <label class="f" for="rT">¿Qué?</label><input class="f" id="rT" maxlength="80" required value="${esc(r?.title || '')}" placeholder="Cenar fuera, flores…">
+    <label class="f">¿Para quién?</label>${optsHtml('rW', whoOpts, r ? (r.who || '') : '')}
+    <label class="f" for="rV">¿Cuántas veces y cada cuánto?</label>
+    <div class="freq"><input class="f" id="rV" type="number" inputmode="numeric" min="1" max="99" value="${r?.target || 1}" aria-label="Veces"><span>vez/veces cada</span><input class="f" id="rN" type="number" inputmode="numeric" min="1" max="12" value="${r?.n || 1}" aria-label="Cada"><select class="f" id="rU" aria-label="Unidad">${[['d', 'día(s)'], ['w', 'semana(s)'], ['m', 'mes(es)']].map(([k, l]) => `<option value="${k}" ${(r?.unit || 'm') === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <label class="f" for="rNo">Nota (opcional)</label><input class="f" id="rNo" maxlength="140" value="${esc(r?.note || '')}">
+    <div class="foot">${r ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
+  (m) => {
+    bindOpts(m);
+    dangerBtn(async () => { await api.remove('routines', { id: r.id }); S.routines = S.routines.filter((x) => x.id !== r.id); render(); toast('Rutina borrada'); })(m);
+    $('#fR').onsubmit = async (e) => {
+      e.preventDefault();
+      const o = { title: $('#rT').value.trim().slice(0, 80), who: optsVal('rW') || null, target: num($('#rV').value, 1, 99), n: num($('#rN').value, 1, 12), unit: $('#rU').value, note: $('#rNo').value.trim().slice(0, 140) || null };
+      if (!o.title) return;
+      try { if (r) { await api.update('routines', { id: r.id }, o); Object.assign(r, o); } else S.routines.push(await api.insert('routines', o)); closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+function todoForm(t) {
+  openModal(`<form id="fT"><h2>Editar</h2>
+    <label class="f" for="tT">¿Qué?</label><input class="f" id="tT" maxlength="80" required value="${esc(t.title)}">
+    <label class="f">Tipo</label>${optsHtml('tK', [['once', 'Una vez'], ['rep', 'Se puede repetir']], t.repeatable ? 'rep' : 'once')}
+    <div class="foot"><button type="button" class="danger" data-del>Borrar</button><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
+  (m) => {
+    bindOpts(m);
+    dangerBtn(async () => { await api.remove('todos', { id: t.id }); S.todos = S.todos.filter((x) => x.id !== t.id); render(); toast('Borrado'); })(m);
+    $('#fT').onsubmit = async (e) => { e.preventDefault(); const o = { title: $('#tT').value.trim().slice(0, 80), repeatable: optsVal('tK') === 'rep' }; if (!o.title) return; await api.update('todos', { id: t.id }, o); Object.assign(t, o); closeModal(); render(); };
+  });
+}
+function wishForm(w, kind) {
+  const k = w ? w.kind : kind, needsImg = k === 'captura' || k === 'foto';
+  openModal(`<form id="fW"><h2>${w ? 'Editar' : 'Añadir ' + KIND[k].toLowerCase()}</h2>
+    ${needsImg ? `<label class="f" for="wF">${k === 'captura' ? 'Captura de pantalla' : 'Foto'}${w ? ' (déjalo vacío para no cambiarla)' : ''}</label><input class="f" id="wF" type="file" accept="image/*" ${w ? '' : 'required'}>` : ''}
+    <label class="f" for="wT">¿Qué es?</label><input class="f" id="wT" maxlength="80" required value="${esc(w?.title || '')}" placeholder="Zapatillas blancas, ir a la nieve…">
+    ${k === 'enlace' ? `<label class="f" for="wU">Enlace</label><input class="f" id="wU" type="url" inputmode="url" required placeholder="https://…" value="${esc(w?.url || '')}">` : ''}
+    <label class="f" for="wN">Detalles (opcional)</label><input class="f" id="wN" maxlength="200" value="${esc(w?.note || '')}" placeholder="Talla, color, dónde lo viste…">
+    <div class="foot">${w ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
+  (m) => {
+    dangerBtn(async () => { await api.remove('wishes', { id: w.id }); if (w.image_path) await api.removeFile(w.image_path).catch(() => {}); S.wishes = S.wishes.filter((x) => x.id !== w.id); render(); toast('Borrado'); })(m);
+    $('#fW').onsubmit = async (e) => {
+      e.preventDefault(); const b = e.submitter; b.disabled = true; b.textContent = 'Guardando…';
+      try {
+        let url = k === 'enlace' ? $('#wU').value.trim() : null;
+        if (url && !/^https:\/\//i.test(url)) url = 'https://' + url.replace(/^http:\/\//i, '');
+        const o = { kind: k, title: $('#wT').value.trim().slice(0, 80), note: $('#wN').value.trim().slice(0, 200) || null, url };
+        const file = needsImg && $('#wF').files[0];
+        if (file) { const blob = await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82); o.image_path = await api.upload(`wishes/${me.id}/${rnd()}.jpg`, blob); }
+        if (w) { await api.update('wishes', { id: w.id }, o); if (file && w.image_path) api.removeFile(w.image_path).catch(() => {}); Object.assign(w, o); }
+        else S.wishes.push(await api.insert('wishes', o));
+        await loadUrls(); closeModal(); render();
+      } catch (err) { b.disabled = false; b.textContent = 'Guardar'; toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+function movieForm(mv) {
+  openModal(`<form id="fM"><h2>${mv ? 'Editar' : 'Añadir peli o serie'}</h2>
+    <label class="f" for="mT">Título</label><input class="f" id="mT" maxlength="80" required value="${esc(mv?.title || '')}">
+    <label class="f">¿Qué es?</label>${optsHtml('mK', [['peli', 'Peli'], ['serie', 'Serie']], mv?.kind || 'peli')}
+    <label class="f" for="mN">Nota (opcional)</label><input class="f" id="mN" maxlength="140" value="${esc(mv?.note || '')}" placeholder="Dónde verla, por qué capítulo vais…">
+    ${mv && mv.seen_at ? '<button type="button" class="btn2 btn-wide" style="margin-top:12px" id="mBack">Volver a «Por ver»</button>' : ''}
+    <div class="foot">${mv ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
+  (m) => {
+    bindOpts(m);
+    dangerBtn(async () => { await api.remove('movies', { id: mv.id }); S.movies = S.movies.filter((x) => x.id !== mv.id); render(); toast('Borrada'); })(m);
+    const back = $('#mBack'); if (back) back.onclick = async () => { await api.update('movies', { id: mv.id }, { seen_at: null }); mv.seen_at = null; closeModal(); render(); };
+    $('#fM').onsubmit = async (e) => { e.preventDefault(); const o = { title: $('#mT').value.trim().slice(0, 80), kind: optsVal('mK'), note: $('#mN').value.trim().slice(0, 140) || null }; if (!o.title) return; try { if (mv) { await api.update('movies', { id: mv.id }, o); Object.assign(mv, o); } else S.movies.push(await api.insert('movies', o)); closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
+  });
+}
+function openSettings() {
+  const set = S.settings[0] || {};
+  let col = me.color, both = set.both_color || '#7b1e2e';
+  const sw = (id, cur) => `<div class="swatches" id="${id}">${[...new Set([...PALETTE, '#7b1e2e', cur])].map((c) => `<button type="button" data-c="${c}" style="--c:${c}" aria-label="Color ${c}" aria-pressed="${c === cur}"></button>`).join('')}</div>`;
+  openModal(`<form id="fS"><h2>Ajustes</h2>
+    <label class="f" for="sN">Tu nombre</label><input class="f" id="sN" maxlength="24" value="${esc(me.name)}">
+    <label class="f">Tu color</label>${sw('sC', col)}
+    <label class="f">Color de las cosas de los dos</label>${sw('sB', both)}
+    ${partner ? '' : `<div class="install" style="margin-top:16px">Código para que tu pareja se una: <b style="font-size:18px;letter-spacing:.08em">${esc(set.invite_code || '')}</b><br>Que abra la app, cree su cuenta y escriba este código.</div>`}
+    ${api.mode === 'demo' ? '<div class="install" style="margin-top:16px">Modo de prueba: los datos solo están en este navegador.<div class="row" style="margin-top:8px"><button type="button" class="btn2" id="dSwitch">Ver como la otra persona</button><button type="button" class="btn2" id="dReset">Borrar datos de prueba</button></div></div>' : ''}
+    <div class="foot"><button type="button" class="danger" id="sOut">Cerrar sesión</button><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
+  (m) => {
+    const pickSw = (id, set) => { $(`#${id}`).onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; set(b.dataset.c); for (const x of $(`#${id}`).children) x.setAttribute('aria-pressed', String(x === b)); }; };
+    pickSw('sC', (c) => { col = c; }); pickSw('sB', (c) => { both = c; });
+    $('#sOut').onclick = async () => { await api.signOut(); location.reload(); };
+    if ($('#dSwitch')) { $('#dSwitch').onclick = () => { api.switchUser(); location.reload(); }; $('#dReset').onclick = () => { api.reset(); location.reload(); }; }
+    $('#fS').onsubmit = async (e) => {
+      e.preventDefault();
+      const name = $('#sN').value.trim().slice(0, 24) || me.name;
+      try {
+        await api.update('members', { id: me.id }, { name, color: col }); Object.assign(me, { name, color: col });
+        if (both !== set.both_color) { await api.update('settings', { id: 1 }, { both_color: both }); set.both_color = both; }
+        closeModal(); route();
+      } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+
+/* ================= toast ================= */
+let tT = null, undoFn = null;
+function toast(msg, undo) {
+  $('#toastMsg').textContent = msg; undoFn = undo || null; $('#toastBtn').hidden = !undo; $('#toast').hidden = false;
+  clearTimeout(tT); tT = setTimeout(() => { $('#toast').hidden = true; undoFn = null; }, 5000);
+}
+$('#toastBtn').onclick = async () => { const f = undoFn; $('#toast').hidden = true; undoFn = null; if (f) { try { await f(); } catch (err) { toast('No se ha podido deshacer'); } } };
+
+/* ================= service worker ================= */
+function registerSW() {
+  if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
