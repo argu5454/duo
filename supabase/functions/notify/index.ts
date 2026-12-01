@@ -101,7 +101,8 @@ Deno.serve(async (req) => {
       const { data: theirs } = await sb.from("daily_photos").select("user_id").eq("day", rec.day).in("user_id", to);
       const done = (theirs || []).length > 0;
       msgs.push({ to, title: "Foto del día", tag: "photo-" + rec.day,
-        body: done ? `${name(rec.user_id)} ha subido su foto. Ya podéis ver las dos` : `${name(rec.user_id)} ha subido su foto. Sube la tuya para verla` });
+        body: Number(rec.attempt) === 2 ? `${name(rec.user_id)} ha cambiado su foto del día`
+          : done ? `${name(rec.user_id)} ha subido su foto. Ya podéis ver las dos` : `${name(rec.user_id)} ha subido su foto. Sube la tuya para verla` });
     } else if (body.type === "wish") {
       msgs.push({ to: others(rec.owner), title: "Lo que quiero", tag: "wish", url: APP_URL + "#quiero",
         body: `${name(rec.owner)} ha añadido algo a su lista: ${String(rec.title || "").slice(0, 60)}` });

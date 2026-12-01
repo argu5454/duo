@@ -1,4 +1,4 @@
-import { APP_NAME, VAPID_PUBLIC_KEY } from './config.js';
+import { APP_NAME, APP_VERSION, VAPID_PUBLIC_KEY } from './config.js';
 import { createApi, TABLES } from './api.js';
 
 /* ================= utilidades ================= */
@@ -221,8 +221,11 @@ function streak() {
 }
 
 /* ================= HOY ================= */
+const photosOf = (uid, day) => S.daily_photos.filter((p) => p.user_id === uid && p.day === day).sort((a, b) => (a.attempt || 1) - (b.attempt || 1));
+const latestPhoto = (uid, day) => photosOf(uid, day).slice(-1)[0];
+const uploadInput = (extra = '') => `<input type="file" accept="image/*" ${isTouch() ? 'capture="environment"' : ''} data-upload="daily" ${extra}>`;
 function photoBox(p, label, opts = {}) {
-  if (p && urls[p.path]) return `<div class="ph"><img src="${esc(urls[p.path])}" alt="${esc(label)}" loading="lazy"><span class="cap">${esc(label)}</span></div>`;
+  if (p && urls[p.path]) return `<button class="ph zoom" data-act="zoomPhoto" data-path="${esc(p.path)}" data-cap="${esc(label + ' · ' + sd(strDn(p.day)))}" aria-label="Ver la foto de ${esc(label)} en grande"><img src="${esc(urls[p.path])}" alt="${esc(label)}" loading="lazy"><span class="cap">${esc(label)}</span></button>`;
   if (p) return `<div class="ph" style="background:${colorOf(p.user_id)};color:#fff">${esc(label)}</div>`;
   if (opts.upload) return isTouch()
     ? `<label class="ph drop">${svg(CAMERA)}Hacer la foto<input type="file" accept="image/*" capture="environment" data-upload="daily" aria-label="Hacer mi foto del día"></label>`
@@ -232,8 +235,8 @@ function photoBox(p, label, opts = {}) {
 }
 function vHoy() {
   const t = today(), ts = dayStr(t), d = dDate(t);
-  const mine = S.daily_photos.find((p) => p.user_id === me.id && p.day === ts);
-  const theirs = partner && S.daily_photos.find((p) => p.user_id === partner.id && p.day === ts);
+  const mine = latestPhoto(me.id, ts), myCount = photosOf(me.id, ts).length;
+  const theirs = partner && latestPhoto(partner.id, ts);
   const theyPosted = partner && postedToday.includes(partner.id);
   const pName = partner ? partner.name : 'Tu pareja';
   const st = streak();
@@ -258,6 +261,10 @@ function vHoy() {
           : mine ? (theirs ? photoBox(theirs, pName) : photoBox(null, '', { empty: photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} no la subió a tiempo` }))
           : photoBox(null, '', { locked: photoSt.state === 'antes' ? 'Aún no ha sonado' : theyPosted ? (photoSt.state === 'abierta' ? `${pName} ya ha subido la suya. Sube la tuya para verla` : `${pName} subió la suya, pero sin la tuya queda bloqueada`) : (photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} tampoco la subió`), who: partner.id })}
       </div>
+      ${!mine && photoSt.state === 'abierta' && !isTouch() ? `<label class="small b" style="display:inline-block;margin-top:10px;color:var(--wineInk);text-decoration:underline;cursor:pointer;min-height:32px">o elige una foto del ordenador${uploadInput('hidden')}</label>` : ''}
+      ${mine && photoSt.state === 'abierta' ? (myCount < 2
+        ? `<div class="row" style="margin-top:10px">${isTouch() ? `<label class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;font-weight:800;cursor:pointer">Repetir mi foto${uploadInput('hidden')}</label>` : `<button class="btn2" style="min-height:40px;padding:0 14px" data-act="camera">Repetir mi foto</button><label class="small b" style="color:var(--wineInk);text-decoration:underline;cursor:pointer">o elegir del ordenador${uploadInput('hidden')}</label>`}<span class="small mute b">Solo una vez; la primera se guarda en Recuerdos</span></div>`
+        : '<p class="small mute b" style="margin:10px 0 0">Ya has repetido la de hoy. Las dos quedan en Recuerdos.</p>') : ''}
       <p class="small mute" style="margin:10px 0 0">${mine ? (partner && !theirs ? `Cuando ${esc(pName)} suba la suya, sumáis un día más de racha.` : '') : photoSt.state === 'abierta' ? `Una al día, cuando queráis. La de ${esc(pName)} se desbloquea cuando subes la tuya${st ? ` · no perdáis la racha de ${st} ${st === 1 ? 'día' : 'días'}` : ''}.` : 'Mañana, otra oportunidad.'}</p>
     </section>
     ${sug ? `<section class="card"><h2>¿Y si…?</h2><p class="b" style="margin:6px 0 10px">${esc(sug.txt)}</p><div class="row" style="justify-content:space-between"><span class="small mute b">De vuestra lista de cosas que hacer</span><a class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;text-decoration:none;color:var(--ink)" href="#planes" data-act="goCosas">Ver lista</a></div></section>` : ''}
@@ -397,7 +404,10 @@ function vRecuerdos() {
   const planes = S.routine_marks.filter((x) => inMonth(x.at)).length + S.todo_marks.filter((x) => inMonth(x.at)).length + S.todos.filter((x) => x.done_at && inMonth(x.done_at)).length;
   const pelis = S.movies.filter((x) => x.seen_at && inMonth(x.seen_at)).length;
   const byDay = {};
-  for (const p of S.daily_photos) (byDay[p.day] = byDay[p.day] || {})[p.user_id] = p;
+  for (const p of S.daily_photos) { const d0 = (byDay[p.day] = byDay[p.day] || {}); (d0[p.user_id] = d0[p.user_id] || []).push(p); }
+  for (const k in byDay) for (const u in byDay[k]) byDay[k][u].sort((a, b) => (a.attempt || 1) - (b.attempt || 1));
+  const cell = (arr, name, empty) => !arr || !arr.length ? photoBox(null, '', { empty }) : arr.length === 1 ? photoBox(arr[0], name)
+    : `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;height:110px">${arr.map((p, i) => photoBox(p, i ? name + ' (2ª)' : name)).join('')}</div>`;
   const days = Object.keys(byDay).sort().reverse();
   const shown = days.slice(0, ui.recLimit);
   const yearAgo = S.daily_photos.filter((p) => p.day === dayStr(dn(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), 12))));
@@ -411,7 +421,7 @@ function vRecuerdos() {
   </div>
   <div class="row" style="justify-content:space-between;margin:20px 0 10px"><h2 style="font-size:19px">Fotos del día</h2><span class="small mute b">${esc(me.name)}${partner ? ' · ' + esc(partner.name) : ''}</span></div>
   <div class="days">${shown.length ? shown.map((k) => { const n = strDn(k), dd = dDate(n); return `<div class="dayrow"><div style="text-align:center;line-height:1.1"><div style="font-size:19px;font-weight:900">${dd.getDate()}</div><div class="small mute b">${DIA[dd.getDay()]}${dd.getFullYear() !== d.getFullYear() ? ' ' + dd.getFullYear() : ''}</div><div class="small mute">${MES[dd.getMonth()].slice(0, 3)}</div></div>
-      ${photoBox(byDay[k][me.id], me.name, { empty: '—' })}${partner ? photoBox(byDay[k][partner.id], partner.name, { empty: byDay[k][me.id] ? '—' : 'Bloqueada' }) : ''}</div>`; }).join('')
+      ${cell(byDay[k][me.id], me.name, '—')}${partner ? cell(byDay[k][partner.id], partner.name, byDay[k][me.id] ? '—' : 'Bloqueada') : ''}</div>`; }).join('')
     : '<div class="empty card">Aquí se irán guardando vuestras fotos del día.</div>'}</div>
   ${days.length > shown.length ? '<button class="btn2 btn-wide" style="margin-top:12px" data-act="recMore">Ver más días</button>' : ''}`;
 }
@@ -431,6 +441,7 @@ document.addEventListener('change', async (e) => {
 const ACTIONS = {
   settings: openSettings,
   camera: () => openCamera(),
+  zoomPhoto: (_, __, el) => { const u = urls[el.dataset.path]; if (!u) return; openModal(`<img src="${esc(u)}" alt="${esc(el.dataset.cap)}" style="display:block;width:100%;max-height:78dvh;object-fit:contain;border-radius:14px;background:#000"><div class="row" style="justify-content:space-between;margin-top:12px"><span class="b">${esc(el.dataset.cap)}</span><button class="btn" data-close>Cerrar</button></div>`); },
   pushOn: async (_, __, el) => { el.disabled = true; try { await enablePush(); } catch (err) { toast('No se han podido activar: ' + err.message); el.disabled = false; } },
   pushOff: async () => { closeModal(); await disablePush(); },
   pushTest: async () => { try { await api.testPush(); toast('Aviso de prueba enviado: debería llegar en unos segundos'); } catch (err) { toast('No se ha podido enviar: ' + err.message); } },
@@ -491,10 +502,17 @@ async function openCamera() {
   let stream, facing = 'user';
   const start = async () => {
     if (stream) stream.getTracks().forEach((t) => t.stop());
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false }); }
+    catch (e) { if (e && (e.name === 'OverconstrainedError' || e.name === 'NotFoundError')) stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); else throw e; }
     const v = $('#camV'); if (v) { v.srcObject = stream; v.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none'; }
   };
-  try { await start(); } catch (e) { return toast(e && e.name === 'NotAllowedError' ? 'Falta el permiso para usar la cámara' : 'No encuentro ninguna cámara'); }
+  try { await start(); } catch (e) {
+    const n = e && e.name;
+    return toast(n === 'NotAllowedError' || n === 'SecurityError' ? 'El navegador ha bloqueado la cámara: pulsa el icono de la cámara o del candado junto a la dirección y permítela'
+      : n === 'NotFoundError' || n === 'OverconstrainedError' ? 'No encuentro ninguna webcam conectada. Puedes elegir una foto del ordenador'
+      : n === 'NotReadableError' || n === 'AbortError' ? 'La cámara la está usando otra aplicación (Cámara, Teams, Zoom…). Ciérrala y vuelve a probar'
+      : 'No se ha podido abrir la cámara: ' + (e && e.message ? e.message : n));
+  }
   let cams = [];
   try { cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); } catch {}
   let shot = null;
@@ -590,7 +608,8 @@ async function openFilterEditor(file) {
 }
 async function uploadDaily(file, ready = false) {
   const ts = dayStr(today());
-  if (S.daily_photos.some((p) => p.user_id === me.id && p.day === ts)) return toast('Ya has subido la de hoy');
+  const attempt = photosOf(me.id, ts).length + 1;
+  if (attempt > 2) return toast('Ya has repetido la foto de hoy');
   await refreshPosted();
   if (photoSt.state !== 'abierta') { render(); return toast(photoSt.state === 'antes' ? 'Aún no ha llegado la hora de la foto' : 'Se ha pasado la hora de hoy'); }
   toast('Subiendo foto…');
@@ -598,7 +617,7 @@ async function uploadDaily(file, ready = false) {
     const blob = ready ? file : await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82);
     const path = `daily/${ts}/${me.id}-${rnd()}.jpg`;
     await api.upload(path, blob);
-    try { S.daily_photos.unshift(await api.insert('daily_photos', { day: ts, path })); }
+    try { S.daily_photos.unshift(await api.insert('daily_photos', { day: ts, path, attempt })); }
     catch (e) { await api.removeFile(path).catch(() => {}); throw e; }
     S.daily_photos = await api.loadTable('daily_photos');
     await refreshPosted(); await loadUrls(); render();
@@ -710,6 +729,7 @@ function openSettings() {
       : pushState === 'needs-install' ? '<span class="mute b">Añade la app a la pantalla de inicio para poder activarlos</span>'
       : '<span class="mute b">Este navegador no admite avisos</span>'}</div>
     ${api.mode === 'demo' ? '<div class="install" style="margin-top:16px">Modo de prueba: los datos solo están en este navegador.<div class="row" style="margin-top:8px"><button type="button" class="btn2" id="dSwitch">Ver como la otra persona</button><button type="button" class="btn2" id="dReset">Borrar datos de prueba</button></div></div>' : ''}
+    <p class="small mute" style="margin:14px 0 0">Versión ${esc(APP_VERSION)}</p>
     <div class="foot"><button type="button" class="danger" id="sOut">Cerrar sesión</button><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
   (m) => {
     const pickSw = (id, set) => { $(`#${id}`).onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; set(b.dataset.c); for (const x of $(`#${id}`).children) x.setAttribute('aria-pressed', String(x === b)); }; };
@@ -781,5 +801,14 @@ function pushCard() {
 /* ================= service worker ================= */
 function registerSW() {
   if (!('serviceWorker' in navigator) || location.protocol === 'file:') return;
-  navigator.serviceWorker.register('sw.js').catch(() => {});
+  const had = !!navigator.serviceWorker.controller; let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (had && !reloading) { reloading = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then((reg) => {
+    reg.update().catch(() => {});
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+  }).catch(() => {});
+  // Si hay una versión nueva publicada, recarga al volver a la app
+  const checkVersion = async () => { try { const v = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' }).then((r) => r.json()); if (v.version && v.version !== APP_VERSION && !reloading) { reloading = true; location.reload(); } } catch {} };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkVersion(); });
+  checkVersion();
 }

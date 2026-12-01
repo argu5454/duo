@@ -233,3 +233,5 @@ alter publication supabase_realtime add table
 -- push_notifications: tabla push_subscriptions (cada uno solo ve las suyas), claves VAPID y secreto en Vault,
 --   disparadores en pokes / daily_photos / wishes que llaman a la función notify (supabase/functions/notify),
 --   public.push_test() para un aviso de prueba y un cron horario 'duo-tick' (10:00 rutinas, 21:00 y 23:00 foto).
+-- daily_photo_retake_once: columna attempt (1 o 2), único (user_id, day, attempt); se puede repetir la foto una vez
+--   y las fotos ya no se pueden borrar (todas quedan en Recuerdos).
