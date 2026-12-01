@@ -224,7 +224,9 @@ function streak() {
 function photoBox(p, label, opts = {}) {
   if (p && urls[p.path]) return `<div class="ph"><img src="${esc(urls[p.path])}" alt="${esc(label)}" loading="lazy"><span class="cap">${esc(label)}</span></div>`;
   if (p) return `<div class="ph" style="background:${colorOf(p.user_id)};color:#fff">${esc(label)}</div>`;
-  if (opts.upload) return `<label class="ph drop">${svg(CAMERA)}Sube tu foto<input type="file" accept="image/*" data-upload="daily" aria-label="Subir mi foto del día"></label>`;
+  if (opts.upload) return isTouch()
+    ? `<label class="ph drop">${svg(CAMERA)}Hacer la foto<input type="file" accept="image/*" capture="environment" data-upload="daily" aria-label="Hacer mi foto del día"></label>`
+    : `<button class="ph drop" style="width:100%;font:inherit;font-weight:800" data-act="camera" aria-label="Hacer mi foto del día con la cámara">${svg(CAMERA)}Hacer la foto</button>`;
   if (opts.locked) return `<div class="ph lock" style="--c:${colorOf(opts.who)}">${svg(LOCK)}${esc(opts.locked)}</div>`;
   return `<div class="ph">${esc(opts.empty || 'Todavía nada')}</div>`;
 }
@@ -428,6 +430,7 @@ document.addEventListener('change', async (e) => {
 });
 const ACTIONS = {
   settings: openSettings,
+  camera: () => openCamera(),
   pushOn: async (_, __, el) => { el.disabled = true; try { await enablePush(); } catch (err) { toast('No se han podido activar: ' + err.message); el.disabled = false; } },
   pushOff: async () => { closeModal(); await disablePush(); },
   pushTest: async () => { try { await api.testPush(); toast('Aviso de prueba enviado: debería llegar en unos segundos'); } catch (err) { toast('No se ha podido enviar: ' + err.message); } },
@@ -482,6 +485,44 @@ async function compress(file, max = 1600, q = 0.82) {
   } finally { URL.revokeObjectURL(url); }
 }
 const rnd = () => Math.random().toString(36).slice(2, 10);
+const isTouch = () => matchMedia('(pointer: coarse)').matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent);
+async function openCamera() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Este navegador no deja usar la cámara');
+  let stream, facing = 'user';
+  const start = async () => {
+    if (stream) stream.getTracks().forEach((t) => t.stop());
+    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: facing, width: { ideal: 1600 }, height: { ideal: 1200 } }, audio: false });
+    const v = $('#camV'); if (v) { v.srcObject = stream; v.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none'; }
+  };
+  try { await start(); } catch (e) { return toast(e && e.name === 'NotAllowedError' ? 'Falta el permiso para usar la cámara' : 'No encuentro ninguna cámara'); }
+  let cams = [];
+  try { cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); } catch {}
+  let shot = null;
+  openModal(`<h2>Foto del día</h2>
+    <div style="position:relative;border-radius:16px;overflow:hidden;background:#000">
+      <video id="camV" autoplay playsinline muted style="display:block;width:100%;max-height:65dvh;object-fit:cover"></video>
+      <img id="camI" alt="Tu foto" hidden style="display:block;width:100%;max-height:65dvh;object-fit:cover">
+    </div>
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button>
+      ${cams.length > 1 ? '<button type="button" class="btn2" id="camFlip">Cambiar cámara</button>' : ''}
+      <button type="button" class="btn2" id="camRe" hidden>Repetir</button>
+      <button type="button" class="btn" id="camShot">Hacer foto</button>
+      <button type="button" class="btn" id="camOk" hidden>Subir</button></div>`,
+  () => {
+    const v = $('#camV'); v.srcObject = stream; v.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
+    modalCleanup = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); if ($('#camI') && $('#camI').src) URL.revokeObjectURL($('#camI').src); };
+    const show = (taken) => { $('#camV').hidden = taken; $('#camI').hidden = !taken; $('#camShot').hidden = taken; $('#camRe').hidden = !taken; $('#camOk').hidden = !taken; if ($('#camFlip')) $('#camFlip').hidden = taken; };
+    $('#camShot').onclick = () => {
+      const vw = v.videoWidth, vh = v.videoHeight; if (!vw) return;
+      const c = document.createElement('canvas'); c.width = vw; c.height = vh;
+      c.getContext('2d').drawImage(v, 0, 0, vw, vh);
+      c.toBlob((b) => { if (!b) return toast('No se ha podido hacer la foto'); shot = b; if ($('#camI').src) URL.revokeObjectURL($('#camI').src); $('#camI').src = URL.createObjectURL(b); show(true); }, 'image/jpeg', 0.9);
+    };
+    $('#camRe').onclick = () => { shot = null; show(false); };
+    if ($('#camFlip')) $('#camFlip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await start(); } catch { toast('No se ha podido cambiar de cámara'); } };
+    $('#camOk').onclick = async () => { if (!shot) return; const b = shot; closeModal(); await uploadDaily(b); };
+  });
+}
 async function uploadDaily(file) {
   const ts = dayStr(today());
   if (S.daily_photos.some((p) => p.user_id === me.id && p.day === ts)) return toast('Ya has subido la de hoy');
@@ -506,7 +547,8 @@ function openModal(html, onOpen) {
   const f = m.querySelector('input:not([type=file]),textarea'); if (f) setTimeout(() => f.focus(), 30);
   onOpen && onOpen(m);
 }
-const closeModal = () => { $('#modal').hidden = true; $('#modal').innerHTML = ''; };
+let modalCleanup = null;
+const closeModal = () => { if (modalCleanup) { try { modalCleanup(); } catch {} modalCleanup = null; } $('#modal').hidden = true; $('#modal').innerHTML = ''; };
 $('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal' || e.target.closest('[data-close]')) closeModal(); });
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('#modal').hidden) closeModal(); });
 const optsHtml = (id, opts, cur) => `<div class="opts" id="${id}">${opts.map(([v, l]) => `<button type="button" data-v="${esc(v)}" aria-pressed="${String(v) === String(cur)}">${esc(l)}</button>`).join('')}</div>`;
