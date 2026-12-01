@@ -186,3 +186,7 @@ table.hist td.num,table.hist th.num{text-align:right;font-variant-numeric:tabula
 .badge{display:inline-block;min-width:18px;height:18px;border-radius:9px;background:var(--late);color:#fff;font-size:11px;font-weight:900;line-height:18px;text-align:center;padding:0 5px;margin-left:4px}
 .tabs a{position:relative}
 .tabs .badge{position:absolute;top:0;right:calc(50% - 22px);margin:0}
+
+.gear{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px}
+.gear svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+@media(min-width:900px){.gear{display:none}}
