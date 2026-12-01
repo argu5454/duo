@@ -20,20 +20,21 @@ const ICON = {
   planes: '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
   quiero: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>',
   pelis: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4M10 9l4 2-4 2z"/>',
-  recuerdos: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>'
+  recuerdos: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
+  recuento: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3 16l18-7"/>'
 };
 const svg = (p, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}>${p}</svg>`;
 const CAMERA = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
 const LOCK = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
 const FLAME = '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>';
 const CHECK = '<path d="M5 12l4 4 10-10"/>';
-const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quiero', 'Quiero'], ['pelis', 'Pelis y series', 'Pelis'], ['recuerdos', 'Recuerdos']];
+const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quiero', 'Quiero'], ['pelis', 'Pelis y series', 'Pelis'], ['recuento', 'Recuento'], ['recuerdos', 'Recuerdos']];
 
 /* ================= estado ================= */
 let api, user;
 const S = Object.fromEntries(TABLES.map((t) => [t, []]));
 let me = null, partner = null, view = 'hoy', urls = {}, postedToday = [], photoSt = { state: 'cerrada' };
-const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false };
+const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false, counter: null, cMonth: 0, rec: 'chat' };
 
 const member = (id) => S.members.find((m) => m.id === id);
 const nameOf = (id) => (id == null ? 'Los dos' : member(id)?.name || 'Alguien');
@@ -77,6 +78,7 @@ const pending = new Set(); let tRemote = null, photoDay = null;
 function onRemote(table, payload) {
   if (table === '__auth') return location.reload();
   if (table === 'pokes' && payload && payload.eventType === 'INSERT' && payload.new && payload.new.from_id !== me.id) toast(`${nameOf(payload.new.from_id)} te ha mandado un toque`);
+  if (table === 'messages' && payload && payload.eventType === 'INSERT' && payload.new && payload.new.from_id !== me.id && !(view === 'recuerdos' && ui.rec === 'chat')) toast(`${nameOf(payload.new.from_id)}: ${String(payload.new.body).slice(0, 60)}`);
   pending.add(table);
   clearTimeout(tRemote);
   tRemote = setTimeout(async () => {
@@ -154,19 +156,34 @@ function renderJoin(msg = '') {
 function route() {
   const h = location.hash.replace('#', '');
   view = SECTIONS.some((s) => s[0] === h) ? h : 'hoy';
-  $('#sideLinks').innerHTML = SECTIONS.map(([k, l]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${l}</a>`).join('');
-  $('#tabs').innerHTML = SECTIONS.map(([k, l, s]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${s || l}</a>`).join('');
+  if (view !== 'recuento') ui.counter = null;
   $('#sideMe').textContent = `${me.name} · Ajustes`;
   render(); window.scrollTo(0, 0);
+}
+function renderNav() {
+  const unread = unreadChat();
+  const b = (k) => (k === 'recuerdos' && unread ? `<span class="badge">${unread}</span>` : '');
+  $('#sideLinks').innerHTML = SECTIONS.map(([k, l]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${l}${b(k)}</a>`).join('');
+  $('#tabs').innerHTML = SECTIONS.map(([k, l, s]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${s || l}${b(k)}</a>`).join('');
 }
 function render() {
   if (!me) return;
   const late = lateRoutines();
   document.title = late.length ? `(${late.length}) ${APP_NAME}` : APP_NAME;
   if ('setAppBadge' in navigator) { (late.length ? navigator.setAppBadge(late.length) : navigator.clearAppBadge()).catch(() => {}); }
-  const v = { hoy: vHoy, planes: vPlanes, quiero: vQuiero, pelis: vPelis, recuerdos: vRecuerdos }[view];
+  const v = { hoy: vHoy, planes: vPlanes, quiero: vQuiero, pelis: vPelis, recuento: vRecuento, recuerdos: vRecuerdos }[view];
+  // Conservar lo que se esté escribiendo en el chat
+  const ci = $('#chatInput'), draft = ci ? ci.value : null, hadFocus = ci && document.activeElement === ci, list = $('#chatList');
+  const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
+  if (view === 'recuerdos' && ui.rec === 'chat') markChatSeen();
   $('#view').innerHTML = v();
+  renderNav();
   if (view === 'planes' && ui.addTodo) bindTodoForm();
+  if (view === 'recuerdos' && ui.rec === 'chat') {
+    const ni = $('#chatInput'); if (ni && draft != null) ni.value = draft; if (ni && hadFocus) ni.focus();
+    const nl = $('#chatList'); if (nl && atBottom) nl.scrollTop = nl.scrollHeight;
+    bindChat();
+  }
 }
 
 /* ================= rutinas: lógica de periodos ================= */
@@ -383,7 +400,7 @@ function vPelis() {
   <div class="seg" role="group" aria-label="Lista"><button data-act="pelisTab" data-v="porver" aria-pressed="${tab === 'porver'}">Por ver · ${todo.length}</button><button data-act="pelisTab" data-v="vistas" aria-pressed="${tab === 'vistas'}">Vistas juntos · ${seen.length}</button></div>
   ${tab === 'porver' ? `
     ${todo.length > 1 ? `<button class="btn btn-wide" style="background:var(--ink);color:var(--card);margin-bottom:10px" data-act="mpick">¿Qué vemos hoy? Elegid al azar</button>` : ''}
-    ${ui.pick && todo.some((m) => m.id === ui.pick) ? `<div class="pick pop" style="margin-bottom:10px"><span class="small b" style="color:#f2c9d3">ESTA NOCHE TOCA</span><div style="font-size:21px;font-weight:900">${esc(todo.find((m) => m.id === ui.pick).title)}</div></div>` : ''}
+    ${ui.pick && todo.some((m) => m.id === ui.pick) ? `<div class="pick pop" style="margin-bottom:10px"><span class="small b" style="opacity:.8">ESTA NOCHE TOCA</span><div style="font-size:21px;font-weight:900">${esc(todo.find((m) => m.id === ui.pick).title)}</div></div>` : ''}
     <div class="stack">${todo.length ? todo.map((m) => `<div class="item"><div class="poster" style="--c:${colorOf(m.proposed_by)}">${m.kind === 'serie' ? 'S' : 'P'}</div>
       <div class="tx"><b>${esc(m.title)}</b><div class="small mute b">${m.kind === 'serie' ? 'Serie' : 'Peli'} · la propuso ${esc(nameOf(m.proposed_by))}${m.note ? ' · ' + esc(m.note) : ''}</div></div>
       <button class="btn2" style="min-height:40px;padding:0 12px" data-act="mseen" data-id="${esc(m.id)}">Vista</button><button class="more" data-act="medit" data-id="${esc(m.id)}" aria-label="Editar ${esc(m.title)}">···</button></div>`).join('')
@@ -398,6 +415,11 @@ function vPelis() {
 
 /* ================= RECUERDOS ================= */
 function vRecuerdos() {
+  const seg = `<div class="seg" role="group" aria-label="Sección"><button data-act="recTab" data-v="chat" aria-pressed="${ui.rec === 'chat'}">Chat de hoy</button><button data-act="recTab" data-v="rec" aria-pressed="${ui.rec === 'rec'}">Recuerdos</button></div>`;
+  if (ui.rec === 'chat') return `<div class="top"><div><h1>Recuerdos</h1></div></div>${seg}${vChat()}`;
+  return vRecuerdosMain(seg);
+}
+function vRecuerdosMain(seg) {
   const t = today(), d = dDate(t), m0 = dn(new Date(d.getFullYear(), d.getMonth(), 1, 12));
   const inMonth = (iso) => dn(iso) >= m0;
   const photos = S.daily_photos.filter((p) => strDn(p.day) >= m0).length;
@@ -411,9 +433,10 @@ function vRecuerdos() {
   const days = Object.keys(byDay).sort().reverse();
   const shown = days.slice(0, ui.recLimit);
   const yearAgo = S.daily_photos.filter((p) => p.day === dayStr(dn(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), 12))));
-  return `<div class="top"><div><h1>Recuerdos</h1></div></div>
+  const chatDays = [...new Set(S.messages.map((m) => m.day))].filter((k) => k !== dayStr(today())).sort().reverse();
+  return `<div class="top"><div><h1>Recuerdos</h1></div></div>${seg}
   <div class="grid">
-    <section class="sum"><div class="small b" style="color:#f2c9d3">RESUMEN DEL MES</div><h2 style="font-size:22px;margin:2px 0 12px">Vuestro ${MES[d.getMonth()]}</h2>
+    <section class="sum"><div class="small b" style="opacity:.8">RESUMEN DEL MES</div><h2 style="font-size:22px;margin:2px 0 12px">Vuestro ${MES[d.getMonth()]}</h2>
       <div style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;text-align:center">
         <div><div class="n">${photos}</div><div class="l">fotos</div></div><div><div class="n">${planes}</div><div class="l">planes hechos</div></div>
         <div><div class="n">${pelis}</div><div class="l">pelis</div></div><div><div class="n">${streak()}</div><div class="l">días de racha</div></div></div></section>
@@ -423,7 +446,153 @@ function vRecuerdos() {
   <div class="days">${shown.length ? shown.map((k) => { const n = strDn(k), dd = dDate(n); return `<div class="dayrow"><div style="text-align:center;line-height:1.1"><div style="font-size:19px;font-weight:900">${dd.getDate()}</div><div class="small mute b">${DIA[dd.getDay()]}${dd.getFullYear() !== d.getFullYear() ? ' ' + dd.getFullYear() : ''}</div><div class="small mute">${MES[dd.getMonth()].slice(0, 3)}</div></div>
       ${cell(byDay[k][me.id], me.name, '—')}${partner ? cell(byDay[k][partner.id], partner.name, byDay[k][me.id] ? '—' : 'Bloqueada') : ''}</div>`; }).join('')
     : '<div class="empty card">Aquí se irán guardando vuestras fotos del día.</div>'}</div>
-  ${days.length > shown.length ? '<button class="btn2 btn-wide" style="margin-top:12px" data-act="recMore">Ver más días</button>' : ''}`;
+  ${days.length > shown.length ? '<button class="btn2 btn-wide" style="margin-top:12px" data-act="recMore">Ver más días</button>' : ''}
+  <div class="row" style="justify-content:space-between;margin:24px 0 10px"><h2 style="font-size:19px">Conversaciones</h2><span class="small mute b">${chatDays.length}</span></div>
+  <div class="stack">${chatDays.length ? chatDays.slice(0, 60).map((k) => { const ms = S.messages.filter((m) => m.day === k).sort((a, b) => a.created_at.localeCompare(b.created_at)); const dd = dDate(strDn(k)); return `<button class="item" style="text-align:left;width:100%;font:inherit;color:inherit" data-act="chatDay" data-v="${esc(k)}"><div class="tx"><b>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][dd.getDay()]} ${dd.getDate()} de ${MES[dd.getMonth()]}${dd.getFullYear() !== dDate(today()).getFullYear() ? ' de ' + dd.getFullYear() : ''}</b><div class="small mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nameOf(ms[ms.length - 1].from_id))}: ${esc(ms[ms.length - 1].body)}</div></div><span class="small mute b" style="padding-right:8px">${ms.length} mensajes</span></button>`; }).join('')
+    : '<p class="small mute">Cada noche, la conversación del día se guarda aquí.</p>'}</div>`;
+}
+
+/* ================= CHAT ================= */
+const hhmm = (iso) => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+function unreadChat() {
+  if (!me || !S.messages) return 0;
+  const seen = LS.get('duo.chatSeen', '');
+  return S.messages.filter((m) => m.from_id !== me.id && m.created_at > seen).length;
+}
+function markChatSeen() {
+  const last = S.messages.reduce((a, m) => (m.created_at > a ? m.created_at : a), '');
+  if (last && last > LS.get('duo.chatSeen', '')) LS.set('duo.chatSeen', last);
+}
+const bubbles = (ms) => ms.map((m) => `<div class="msg ${m.from_id === me.id ? 'me' : 'them'}">${m.from_id === me.id ? '' : `<b class="small" style="display:block;color:${colorOf(m.from_id)}">${esc(nameOf(m.from_id))}</b>`}${esc(m.body)}<time>${hhmm(m.created_at)}</time></div>`).join('');
+function vChat() {
+  const ts = dayStr(today());
+  const ms = S.messages.filter((m) => m.day === ts).sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return `<section class="card">
+    <div class="row" style="justify-content:space-between"><h2>Chat de hoy</h2><span class="small mute b">Mañana empieza en blanco</span></div>
+    <div class="chat" id="chatList" aria-live="polite">${ms.length ? bubbles(ms) : `<p class="empty" style="padding:24px 8px">Aún no os habéis escrito hoy. Lo que escribáis se guardará esta noche en Recuerdos.</p>`}</div>
+    <form class="composer" id="chatForm"><label for="chatInput" class="sr" style="position:absolute;left:-9999px">Mensaje</label><textarea id="chatInput" rows="1" maxlength="2000" placeholder="Escribe un mensaje…"></textarea><button class="btn" style="min-height:46px" aria-label="Enviar">Enviar</button></form>
+  </section>`;
+}
+function bindChat() {
+  const f = $('#chatForm'), ta = $('#chatInput'); if (!f || f.dataset.bound) return; f.dataset.bound = '1';
+  const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; };
+  ta.addEventListener('input', grow); grow();
+  ta.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey && !isTouch()) { e.preventDefault(); f.requestSubmit(); } });
+  f.onsubmit = async (e) => {
+    e.preventDefault();
+    const body = ta.value.trim(); if (!body) return;
+    ta.value = ''; grow();
+    try { const row = await api.insert('messages', { body: body.slice(0, 2000) }); if (!S.messages.some((m) => m.id === row.id)) S.messages.unshift(row); render(); const l = $('#chatList'); if (l) l.scrollTop = l.scrollHeight; $('#chatInput')?.focus(); }
+    catch (err) { ta.value = body; toast('No se ha podido enviar: ' + err.message); }
+  };
+}
+
+/* ================= RECUENTO ================= */
+const evDay = (e) => dn(e.at);
+function vRecuento() {
+  if (ui.counter && S.counters.some((c) => c.id === ui.counter)) return vCounter(S.counters.find((c) => c.id === ui.counter));
+  const t = today(), d = dDate(t), m0 = dn(new Date(d.getFullYear(), d.getMonth(), 1, 12));
+  const people = S.members;
+  const list = S.counters.slice().sort((a, b) => a.created_at.localeCompare(b.created_at));
+  return `<div class="top"><div><h1>Recuento</h1><p>Cuántas veces hace cada uno cada cosa</p></div><button class="btn round" data-act="cnew" aria-label="Añadir algo que contar">+</button></div>
+  <div class="stack">${list.length ? list.map((c) => {
+    const ev = S.counter_events.filter((e) => e.counter_id === c.id);
+    const month = (uid) => ev.filter((e) => e.user_id === uid && evDay(e) >= m0).length;
+    const todayN = (uid) => ev.filter((e) => e.user_id === uid && evDay(e) === t).length;
+    return `<article class="cnt">
+      <div class="row" style="flex-wrap:nowrap"><h3>${c.icon ? esc(c.icon) + ' ' : ''}${esc(c.title)}</h3><button class="more" data-act="cedit" data-id="${esc(c.id)}" aria-label="Editar ${esc(c.title)}">···</button></div>
+      <div class="pp">${people.map((p) => `<div class="pbox" style="--c:${p.color}">
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><b class="small">${esc(p.name)}</b><span class="small mute b">${month(p.id)} este mes</span></div>
+        <div class="row" style="justify-content:space-between;flex-wrap:nowrap;margin-top:6px"><div><div class="n">${todayN(p.id)}</div><div class="small mute b">hoy</div></div>
+          <div class="row" style="flex-wrap:nowrap;gap:6px"><button class="btn2" data-act="cminus" data-id="${esc(c.id)}" data-v="${esc(p.id)}" aria-label="Quitar uno de hoy a ${esc(p.name)}">−</button><button class="plus" style="--c:${p.color}" data-act="cplus" data-id="${esc(c.id)}" data-v="${esc(p.id)}" aria-label="Sumar uno a ${esc(p.name)}">+</button></div></div>
+      </div>`).join('')}</div>
+      <button class="btn2 btn-wide" style="margin-top:10px" data-act="copen" data-id="${esc(c.id)}">Ver calendario y gráfica</button>
+    </article>`; }).join('')
+    : `<div class="empty card">Añade lo que queráis contar: ir al baño, ducharse, ir al gimnasio, beber agua… y cada uno suma con un toque.<div class="presets" style="display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-top:14px">${['Caca', 'Ducha', 'Gimnasio', 'Agua'].map((x) => `<button class="btn2" data-act="cpreset" data-v="${x}">${x}</button>`).join('')}</div></div>`}</div>`;
+}
+function vCounter(c) {
+  const t = today(), base = dDate(t);
+  const md = new Date(base.getFullYear(), base.getMonth() + ui.cMonth, 1, 12);
+  const y = md.getFullYear(), mo = md.getMonth(), first = dn(md), nDays = new Date(y, mo + 1, 0).getDate(), last = first + nDays - 1;
+  const people = S.members;
+  const ev = S.counter_events.filter((e) => e.counter_id === c.id);
+  const per = {}; for (const e of ev) { const k = evDay(e); if (k < first || k > last) continue; (per[k] = per[k] || {})[e.user_id] = ((per[k] || {})[e.user_id] || 0) + 1; }
+  const tot = Object.fromEntries(people.map((p) => [p.id, ev.filter((e) => e.user_id === p.id && evDay(e) >= first && evDay(e) <= last).length]));
+  const lead = (offset) => (dDate(first).getDay() + 6) % 7;
+  const cells = [];
+  for (let i = 0; i < lead(); i++) cells.push('<div class="d out" aria-hidden="true"></div>');
+  for (let k = first; k <= last; k++) {
+    const dd = dDate(k), v = per[k] || {};
+    cells.push(`<div class="d ${k === t ? 'today' : ''}" aria-label="${dd.getDate()} de ${MES[mo]}: ${people.map((p) => `${p.name} ${v[p.id] || 0}`).join(', ')}"><span>${dd.getDate()}</span>${people.map((p) => (v[p.id] ? `<span class="dot" style="--c:${p.color}">${v[p.id]}</span>` : '')).join('')}</div>`);
+  }
+  const maxDay = Math.max(1, ...Object.values(per).flatMap((v) => Object.values(v)));
+  const bars = []; const labels = [];
+  for (let k = first; k <= last; k++) {
+    const v = per[k] || {}, dd = dDate(k).getDate();
+    bars.push(`<div class="g" title="${dd}: ${people.map((p) => `${p.name} ${v[p.id] || 0}`).join(', ')}">${people.map((p) => `<i style="--c:${p.color};height:${((v[p.id] || 0) / maxDay * 100).toFixed(1)}%"></i>`).join('')}</div>`);
+    labels.push(`<span>${dd === 1 || dd % 5 === 0 ? dd : ''}</span>`);
+  }
+  const sum = Object.values(tot).reduce((a, b) => a + b, 0);
+  const [A, B] = people;
+  const verdict = !sum ? 'Este mes aún no hay nada apuntado.' : people.length < 2 ? `${A.name}: ${tot[A.id]}` : tot[A.id] === tot[B.id] ? `Empate: ${tot[A.id]} a ${tot[B.id]}` : `${tot[A.id] > tot[B.id] ? A.name : B.name} va ganando: ${Math.max(tot[A.id], tot[B.id])} a ${Math.min(tot[A.id], tot[B.id])}`;
+  const hist = [];
+  for (let i = 0; i < 6; i++) {
+    const hm = new Date(base.getFullYear(), base.getMonth() - i, 1, 12), f = dn(hm), l = f + new Date(hm.getFullYear(), hm.getMonth() + 1, 0).getDate() - 1;
+    const vals = people.map((p) => ev.filter((e) => e.user_id === p.id && evDay(e) >= f && evDay(e) <= l).length);
+    if (i > 0 && !vals.some(Boolean)) continue;
+    const win = vals.length === 2 && vals[0] !== vals[1] ? people[vals[0] > vals[1] ? 0 : 1].name : vals.some(Boolean) ? 'Empate' : '—';
+    hist.push(`<tr><td>${MES[hm.getMonth()]} ${hm.getFullYear() !== base.getFullYear() ? hm.getFullYear() : ''}</td>${vals.map((v) => `<td class="num">${v}</td>`).join('')}<td><b>${esc(win)}</b></td></tr>`);
+  }
+  return `<div class="top"><div><button class="btn2" style="min-height:36px;padding:0 12px;margin-bottom:8px" data-act="cback">‹ Recuento</button><h1>${c.icon ? esc(c.icon) + ' ' : ''}${esc(c.title)}</h1></div>
+    <div class="row"><button class="btn2 round" style="font-size:18px" data-act="cmonth" data-v="-1" aria-label="Mes anterior">‹</button><b style="min-width:8.5em;text-align:center;text-transform:capitalize">${MES[mo]} ${y}</b><button class="btn2 round" style="font-size:18px" data-act="cmonth" data-v="1" ${ui.cMonth >= 0 ? 'disabled' : ''} aria-label="Mes siguiente">›</button></div></div>
+  <div class="grid">
+    <section class="card"><h2>Calendario</h2>
+      <div class="row small b" style="margin:6px 0 10px">${people.map((p) => `<span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${p.color};margin-right:5px"></i>${esc(p.name)}</span>`).join('')}</div>
+      <div class="cal">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((x) => `<div class="h">${x}</div>`).join('')}${cells.join('')}</div>
+    </section>
+    <section class="card"><h2>¿Quién ha hecho más?</h2>
+      <p class="b" style="margin:6px 0 10px">${esc(verdict)}</p>
+      ${sum && people.length === 2 ? `<div class="vs" role="img" aria-label="${esc(A.name)} ${tot[A.id]}, ${esc(B.name)} ${tot[B.id]}"><i style="--c:${A.color};width:${(tot[A.id] / sum * 100).toFixed(1)}%"></i><i style="--c:${B.color};width:${(tot[B.id] / sum * 100).toFixed(1)}%"></i></div>
+        <div class="row small b" style="justify-content:space-between;margin-top:6px"><span>${esc(A.name)} · ${tot[A.id]}</span><span>${esc(B.name)} · ${tot[B.id]}</span></div>` : ''}
+      <h2 style="margin-top:18px;font-size:16px">Por día</h2>
+      <div class="bars" role="img" aria-label="Gráfica de barras por día de ${MES[mo]}">${bars.join('')}</div><div class="bx">${labels.join('')}</div>
+      <h2 style="margin-top:18px;font-size:16px">Mes a mes</h2>
+      <table class="hist"><thead><tr><th>Mes</th>${people.map((p) => `<th class="num">${esc(p.name)}</th>`).join('')}<th>Gana</th></tr></thead><tbody>${hist.join('')}</tbody></table>
+    </section>
+  </div>`;
+}
+function counterForm(c, preset) {
+  openModal(`<form id="fC"><h2>${c ? 'Editar' : 'Algo que contar'}</h2>
+    <label class="f" for="cT">¿Qué contamos?</label><input class="f" id="cT" maxlength="40" required value="${esc(c ? c.title : preset || '')}" placeholder="Caca, ducha, gimnasio…">
+    <label class="f" for="cI">Icono (opcional: un emoji o símbolo)</label><input class="f" id="cI" maxlength="8" value="${esc(c?.icon || '')}" placeholder="Por ejemplo 🚿">
+    <div class="foot">${c ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
+  (m) => {
+    dangerBtn(async () => { await api.remove('counters', { id: c.id }); S.counters = S.counters.filter((x) => x.id !== c.id); S.counter_events = S.counter_events.filter((e) => e.counter_id !== c.id); ui.counter = null; render(); toast('Borrado'); })(m);
+    $('#fC').onsubmit = async (e) => { e.preventDefault(); const o = { title: $('#cT').value.trim().slice(0, 40), icon: $('#cI').value.trim().slice(0, 8) || null }; if (!o.title) return;
+      try { if (c) { await api.update('counters', { id: c.id }, o); Object.assign(c, o); } else S.counters.push(await api.insert('counters', o)); closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
+  });
+}
+
+/* ================= APARIENCIA (por dispositivo) ================= */
+const ACCENTS = [['#7b1e2e', 'Granate'], ['#c83f72', 'Frambuesa'], ['#f2a0bd', 'Rosa pastel'], ['#9b7fd1', 'Lavanda'], ['#2c5d9e', 'Azul'], ['#4fb59a', 'Menta'], ['#f0a07a', 'Melocotón'], ['#2b2d42', 'Noche']];
+const onColor = (hex) => { const n = parseInt(hex.slice(1), 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255; const L = (v) => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; const lum = 0.2126 * L(r) + 0.7152 * L(g) + 0.0722 * L(b); return lum > 0.4 ? '#2b1118' : '#fff'; };
+function applyLook() {
+  const root = document.documentElement, acc = LS.get('duo.accent', null);
+  if (acc && /^#[0-9a-f]{6}$/i.test(acc) && acc.toLowerCase() !== '#7b1e2e') { root.dataset.accent = '1'; root.style.setProperty('--wine', acc); root.style.setProperty('--onWine', onColor(acc)); }
+  else { delete root.dataset.accent; root.style.removeProperty('--wine'); root.style.removeProperty('--onWine'); }
+  const meta = document.querySelector('meta[name=theme-color]'); if (meta) meta.content = acc || '#7b1e2e';
+  const bg = LS.get('duo.bg', null);
+  if (bg) { root.style.setProperty('--bgimg', `url("${bg}")`); root.style.setProperty('--bgop', String(LS.get('duo.bgop', 0.35))); document.body.classList.add('has-bg'); }
+  else { root.style.removeProperty('--bgimg'); document.body.classList.remove('has-bg'); }
+}
+applyLook();
+async function pickBackground(file) {
+  try {
+    const blob = await compress(file, 1400, 0.75);
+    const url = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(blob); });
+    try { localStorage.setItem('duo.bg', JSON.stringify(url)); } catch { return toast('La imagen es demasiado grande para guardarla en este dispositivo'); }
+    applyLook(); toast('Fondo cambiado en este dispositivo');
+  } catch (e) { toast('No se ha podido usar esa imagen: ' + e.message); }
 }
 
 /* ================= acciones ================= */
@@ -441,6 +610,18 @@ document.addEventListener('change', async (e) => {
 const ACTIONS = {
   settings: openSettings,
   camera: () => openCamera(),
+  recTab: (_, v) => { ui.rec = v; render(); },
+  chatDay: (_, k) => { const ms = S.messages.filter((m) => m.day === k).sort((a, b) => a.created_at.localeCompare(b.created_at)); const dd = dDate(strDn(k)); openModal(`<h2>${dd.getDate()} de ${MES[dd.getMonth()]} ${dd.getFullYear()}</h2><div class="chat" style="max-height:65dvh">${bubbles(ms)}</div><div class="foot"><button class="btn" data-close>Cerrar</button></div>`); },
+  cnew: () => counterForm(null),
+  cpreset: (_, v) => counterForm(null, v),
+  cedit: (id) => counterForm(S.counters.find((c) => c.id === id)),
+  copen: (id) => { ui.counter = id; ui.cMonth = 0; render(); window.scrollTo(0, 0); },
+  cback: () => { ui.counter = null; render(); window.scrollTo(0, 0); },
+  cmonth: (_, v) => { ui.cMonth = Math.min(0, ui.cMonth + Number(v)); render(); },
+  cplus: async (id, uid) => { const row = await api.insert('counter_events', { counter_id: id, user_id: uid }); S.counter_events.unshift(row); render(); const c = S.counters.find((x) => x.id === id); toast(`+1 ${c ? c.title : ''} · ${nameOf(uid)}`, async () => { await api.remove('counter_events', { id: row.id }); S.counter_events = S.counter_events.filter((e) => e.id !== row.id); render(); }); },
+  cminus: async (id, uid) => { const t = today(); const evs = S.counter_events.filter((e) => e.counter_id === id && e.user_id === uid && evDay(e) === t).sort((a, b) => b.at.localeCompare(a.at)); if (!evs.length) return toast(`Hoy no hay ninguno de ${nameOf(uid)} que quitar`); await api.remove('counter_events', { id: evs[0].id }); S.counter_events = S.counter_events.filter((e) => e.id !== evs[0].id); render(); toast('Quitado uno'); },
+  accent: (_, v) => { if (v === 'reset') localStorage.removeItem('duo.accent'); else LS.set('duo.accent', v); applyLook(); for (const b of document.querySelectorAll('#acc [data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === (v === 'reset' ? '#7b1e2e' : v))); },
+  bgOff: () => { localStorage.removeItem('duo.bg'); applyLook(); toast('Fondo quitado'); },
   zoomPhoto: (_, __, el) => { const u = urls[el.dataset.path]; if (!u) return; openModal(`<img src="${esc(u)}" alt="${esc(el.dataset.cap)}" style="display:block;width:100%;max-height:78dvh;object-fit:contain;border-radius:14px;background:#000"><div class="row" style="justify-content:space-between;margin-top:12px"><span class="b">${esc(el.dataset.cap)}</span><button class="btn" data-close>Cerrar</button></div>`); },
   pushOn: async (_, __, el) => { el.disabled = true; try { await enablePush(); } catch (err) { toast('No se han podido activar: ' + err.message); el.disabled = false; } },
   pushOff: async () => { closeModal(); await disablePush(); },
@@ -722,6 +903,14 @@ function openSettings() {
     <label class="f">Tu color</label>${sw('sC', col)}
     <label class="f">Color de las cosas de los dos</label>${sw('sB', both)}
     ${partner ? '' : `<div class="install" style="margin-top:16px">Código para que tu pareja se una: <b style="font-size:18px;letter-spacing:.08em">${esc(set.invite_code || '')}</b><br>Que abra la app, cree su cuenta y escriba este código.</div>`}
+    <h2 style="font-size:18px;margin-top:18px">Apariencia <span class="small mute b">(solo en este dispositivo)</span></h2>
+    <label class="f">Color de la app</label>
+    <div class="swatches" id="acc">${ACCENTS.map(([c, n]) => `<button type="button" data-act="accent" data-v="${c}" style="--c:${c}" title="${n}" aria-label="${n}" aria-pressed="${(LS.get('duo.accent', '#7b1e2e') || '#7b1e2e').toLowerCase() === c}"></button>`).join('')}
+      <label title="Otro color" style="display:inline-flex;align-items:center;gap:6px" class="small b">Otro<input type="color" id="accCustom" value="${esc(LS.get('duo.accent', '#7b1e2e'))}" style="width:44px;height:44px;padding:0;border:0;background:none"></label></div>
+    <label class="f">Imagen de fondo</label>
+    <div class="row"><label class="btn2" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;cursor:pointer">Elegir imagen<input type="file" accept="image/*" id="bgFile" hidden></label>
+      ${LS.get('duo.bg', null) ? '<button type="button" class="btn2" data-act="bgOff">Quitar fondo</button>' : ''}</div>
+    ${LS.get('duo.bg', null) ? `<label class="f" for="bgOp">Intensidad del fondo</label><input id="bgOp" type="range" min="0.1" max="0.9" step="0.05" value="${LS.get('duo.bgop', 0.35)}" style="width:100%">` : ''}
     <label class="f">Avisos en este dispositivo</label>
     <div class="row">${pushState === 'on' ? '<span class="b" style="color:var(--ok)">Activados</span><button type="button" class="btn2" data-act="pushTest">Probar</button><button type="button" class="btn2" data-act="pushOff">Desactivar</button>'
       : pushState === 'off' ? '<span class="mute b">Desactivados</span><button type="button" class="btn" data-act="pushOn">Activar</button>'
@@ -734,6 +923,9 @@ function openSettings() {
   (m) => {
     const pickSw = (id, set) => { $(`#${id}`).onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; set(b.dataset.c); for (const x of $(`#${id}`).children) x.setAttribute('aria-pressed', String(x === b)); }; };
     pickSw('sC', (c) => { col = c; }); pickSw('sB', (c) => { both = c; });
+    const ac = $('#accCustom'); if (ac) ac.oninput = () => { LS.set('duo.accent', ac.value); applyLook(); };
+    const bf = $('#bgFile'); if (bf) bf.onchange = async () => { const f = bf.files[0]; if (f) { await pickBackground(f); closeModal(); openSettings(); } };
+    const bo = $('#bgOp'); if (bo) bo.oninput = () => { LS.set('duo.bgop', Number(bo.value)); applyLook(); };
     $('#sOut').onclick = async () => { await api.signOut(); location.reload(); };
     if ($('#dSwitch')) { $('#dSwitch').onclick = () => { api.switchUser(); location.reload(); }; $('#dReset').onclick = () => { api.reset(); location.reload(); }; }
     $('#fS').onsubmit = async (e) => {

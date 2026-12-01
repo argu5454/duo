@@ -103,6 +103,10 @@ Deno.serve(async (req) => {
       msgs.push({ to, title: "Foto del día", tag: "photo-" + rec.day,
         body: Number(rec.attempt) === 2 ? `${name(rec.user_id)} ha cambiado su foto del día`
           : done ? `${name(rec.user_id)} ha subido su foto. Ya podéis ver las dos` : `${name(rec.user_id)} ha subido su foto. Sube la tuya para verla` });
+    } else if (body.type === "message") {
+      const txt = String(rec.body || "");
+      msgs.push({ to: others(rec.from_id), title: name(rec.from_id), tag: "chat", url: APP_URL + "#recuerdos",
+        body: txt.length > 140 ? txt.slice(0, 139) + "…" : txt });
     } else if (body.type === "wish") {
       msgs.push({ to: others(rec.owner), title: "Lo que quiero", tag: "wish", url: APP_URL + "#quiero",
         body: `${name(rec.owner)} ha añadido algo a su lista: ${String(rec.title || "").slice(0, 60)}` });

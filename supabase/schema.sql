@@ -235,3 +235,5 @@ alter publication supabase_realtime add table
 --   public.push_test() para un aviso de prueba y un cron horario 'duo-tick' (10:00 rutinas, 21:00 y 23:00 foto).
 -- daily_photo_retake_once: columna attempt (1 o 2), único (user_id, day, attempt); se puede repetir la foto una vez
 --   y las fotos ya no se pueden borrar (todas quedan en Recuerdos).
+-- counters_and_chat: counters + counter_events (Recuento), messages (chat diario; solo se escribe en el día de hoy,
+--   se archiva por día), aviso push 'message', tablas añadidas al tiempo real.

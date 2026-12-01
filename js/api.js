@@ -2,7 +2,7 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 export const TABLES = ['members', 'settings', 'routines', 'routine_marks', 'todos', 'todo_marks', 'wishes',
-  'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes'];
+  'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages'];
 
 const keyOf = (t, row) => t === 'wish_reservations' ? `${row.wish_id}|${row.by}`
   : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : row.id;
@@ -40,6 +40,8 @@ async function supabaseApi() {
       let q = sb.from(t).select('*');
       if (t === 'pokes') q = q.order('at', { ascending: false }).limit(30);
       if (t === 'daily_photos') q = q.order('day', { ascending: false }).limit(800);
+      if (t === 'messages') q = q.order('created_at', { ascending: false }).limit(3000);
+      if (t === 'counter_events') q = q.order('at', { ascending: false }).limit(10000);
       return ok(await q) || [];
     },
     async insert(t, row) { return ok(await sb.from(t).insert(row).select().single()); },
@@ -117,6 +119,9 @@ function demoApi() {
       if (t === 'wish_reservations') defaults.by = m;
       if (t === 'daily_photos') { defaults.user_id = m; const n = (db[t] || []).filter((r) => r.user_id === m && r.day === row.day).length; if (n >= 2 || (row.attempt || 1) !== n + 1) throw new Error('Ya has repetido la foto de hoy'); }
       if (t === 'pokes') { defaults.from_id = m; defaults.at = now; }
+      if (t === 'messages') { defaults.from_id = m; const d = new Date(); defaults.day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+      if (t === 'counter_events') { defaults.at = now; defaults.created_by = m; }
+      if (t === 'counters') defaults.created_by = m;
       if (t === 'routines') defaults.start_at = now;
       const full = { ...defaults, ...row };
       (db[t] = db[t] || []).push(full); save(t); return { ...full };
@@ -189,6 +194,13 @@ function seed() {
       { id: 'pe' + k, user_id: 'e', day: day(now - k * D), path: '', created_at: iso(now - k * D) }]).concat([
       { id: 'pe0', user_id: 'e', day: day(now), path: '', created_at: iso(now) }]),
     pokes: [],
+    counters: [{ id: 'c1', title: 'Ducha', icon: '', created_at: iso(now - 60 * D) }, { id: 'c2', title: 'Gimnasio', icon: '', created_at: iso(now - 60 * D) }],
+    counter_events: Array.from({ length: 70 }, (_, i) => ({ id: 'ce' + i, counter_id: i % 3 ? 'c1' : 'c2', user_id: i % 2 ? 'g' : 'e', at: iso(now - Math.floor(i * 0.8) * D - (i % 5) * 36e5) })),
+    messages: [
+      { id: 'mm1', from_id: 'e', body: '¿Peli esta noche?', day: day(now - D), created_at: iso(now - D) },
+      { id: 'mm2', from_id: 'g', body: 'Venga, elige tú', day: day(now - D), created_at: iso(now - D + 6e4) },
+      { id: 'mm3', from_id: 'e', body: 'Buenos días ☀️', day: day(now), created_at: iso(now - 36e5) }
+    ],
     blobs: {}
   };
 }
