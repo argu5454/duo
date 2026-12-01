@@ -227,3 +227,9 @@ alter publication supabase_realtime add table
 -- public.photo_status(d): 'antes' | 'abierta' | 'cerrada' (solo revela la hora cuando ya ha llegado)
 -- private.photo_open(d): la política de subida solo deja insertar dentro de la ventana de 4 h
 -- Las funciones auxiliares viven en el esquema private (no expuesto por la API).
+
+-- ---------- Cambios del 2 de diciembre (aplicados como migraciones) ----------
+-- photo_open_all_day: la foto del día se puede subir en cualquier momento del día (hora de España).
+-- push_notifications: tabla push_subscriptions (cada uno solo ve las suyas), claves VAPID y secreto en Vault,
+--   disparadores en pokes / daily_photos / wishes que llaman a la función notify (supabase/functions/notify),
+--   public.push_test() para un aviso de prueba y un cron horario 'duo-tick' (10:00 rutinas, 21:00 y 23:00 foto).

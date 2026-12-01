@@ -1,4 +1,4 @@
-import { APP_NAME } from './config.js';
+import { APP_NAME, VAPID_PUBLIC_KEY } from './config.js';
 import { createApi, TABLES } from './api.js';
 
 /* ================= utilidades ================= */
@@ -59,6 +59,7 @@ async function enter() {
   api.onChange(onRemote);
   route();
   registerSW();
+  refreshPushState();
   setInterval(async () => { if (document.hidden) return; if (photoSt.state !== 'cerrada' || photoDay !== today()) { photoDay = today(); await refreshPosted(); } if (view === 'hoy') render(); }, 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
 }
@@ -243,6 +244,7 @@ function vHoy() {
     <span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span></div>
   ${installHint()}
   <div class="grid">
+    ${pushCard()}
     <section class="card">
       <div class="row" style="justify-content:space-between"><h2>Foto del día</h2><span class="small b ${photoSt.state === 'abierta' && !mine ? 'st late' : 'mute'}">${esc(photoHeader(mine))}</span></div>
       <div class="photos">
@@ -254,7 +256,7 @@ function vHoy() {
           : mine ? (theirs ? photoBox(theirs, pName) : photoBox(null, '', { empty: photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} no la subió a tiempo` }))
           : photoBox(null, '', { locked: photoSt.state === 'antes' ? 'Aún no ha sonado' : theyPosted ? (photoSt.state === 'abierta' ? `${pName} ya ha subido la suya. Sube la tuya para verla` : `${pName} subió la suya, pero sin la tuya queda bloqueada`) : (photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} tampoco la subió`), who: partner.id })}
       </div>
-      <p class="small mute" style="margin:10px 0 0">${photoSt.state === 'antes' ? 'Cada día suena a una hora sorpresa entre las 10:00 y las 19:00, y tenéis 4 horas para subirla.' : mine ? '' : photoSt.state === 'abierta' ? `La de ${esc(pName)} se desbloquea cuando subes la tuya.` : 'Mañana, otra oportunidad.'}</p>
+      <p class="small mute" style="margin:10px 0 0">${mine ? (partner && !theirs ? `Cuando ${esc(pName)} suba la suya, sumáis un día más de racha.` : '') : photoSt.state === 'abierta' ? `Una al día, cuando queráis. La de ${esc(pName)} se desbloquea cuando subes la tuya${st ? ` · no perdáis la racha de ${st} ${st === 1 ? 'día' : 'días'}` : ''}.` : 'Mañana, otra oportunidad.'}</p>
     </section>
     ${sug ? `<section class="card"><h2>¿Y si…?</h2><p class="b" style="margin:6px 0 10px">${esc(sug.txt)}</p><div class="row" style="justify-content:space-between"><span class="small mute b">De vuestra lista de cosas que hacer</span><a class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;text-decoration:none;color:var(--ink)" href="#planes" data-act="goCosas">Ver lista</a></div></section>` : ''}
     <section class="card"><h2>Planes que tocan</h2>
@@ -270,7 +272,7 @@ function photoHeader(mine) {
   if (photoSt.state === 'antes') return 'Hoy, a hora sorpresa';
   if (photoSt.state === 'cerrada') return 'Cerrada hasta mañana';
   const left = Math.max(0, Date.parse(photoSt.ends) - Date.now()), hh = Math.floor(left / 36e5), mm = Math.floor(left % 36e5 / 6e4);
-  return `¡Ya! Quedan ${hh ? hh + ' h ' : ''}${mm} min`;
+  return `Tienes hasta las 00:00 · quedan ${hh ? hh + ' h ' : ''}${mm} min`;
 }
 function suggestion() {
   const reps = S.todos.filter((t) => t.repeatable).map((t) => { const ms = S.todo_marks.filter((m) => m.todo_id === t.id); const last = ms.length ? Math.max(...ms.map((m) => Date.parse(m.at))) : null; return { t, last }; });
@@ -426,6 +428,9 @@ document.addEventListener('change', async (e) => {
 });
 const ACTIONS = {
   settings: openSettings,
+  pushOn: async (_, __, el) => { el.disabled = true; try { await enablePush(); } catch (err) { toast('No se han podido activar: ' + err.message); el.disabled = false; } },
+  pushOff: async () => { closeModal(); await disablePush(); },
+  pushTest: async () => { try { await api.testPush(); toast('Aviso de prueba enviado: debería llegar en unos segundos'); } catch (err) { toast('No se ha podido enviar: ' + err.message); } },
   hideInstall: () => { LS.set('duo.hideInstall', true); render(); },
   install: async () => { if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; render(); } },
   goCosas: () => { ui.planes = 'cosas'; },
@@ -591,6 +596,12 @@ function openSettings() {
     <label class="f">Tu color</label>${sw('sC', col)}
     <label class="f">Color de las cosas de los dos</label>${sw('sB', both)}
     ${partner ? '' : `<div class="install" style="margin-top:16px">Código para que tu pareja se una: <b style="font-size:18px;letter-spacing:.08em">${esc(set.invite_code || '')}</b><br>Que abra la app, cree su cuenta y escriba este código.</div>`}
+    <label class="f">Avisos en este dispositivo</label>
+    <div class="row">${pushState === 'on' ? '<span class="b" style="color:var(--ok)">Activados</span><button type="button" class="btn2" data-act="pushTest">Probar</button><button type="button" class="btn2" data-act="pushOff">Desactivar</button>'
+      : pushState === 'off' ? '<span class="mute b">Desactivados</span><button type="button" class="btn" data-act="pushOn">Activar</button>'
+      : pushState === 'denied' ? '<span class="mute b">Bloqueados en los ajustes del sistema</span>'
+      : pushState === 'needs-install' ? '<span class="mute b">Añade la app a la pantalla de inicio para poder activarlos</span>'
+      : '<span class="mute b">Este navegador no admite avisos</span>'}</div>
     ${api.mode === 'demo' ? '<div class="install" style="margin-top:16px">Modo de prueba: los datos solo están en este navegador.<div class="row" style="margin-top:8px"><button type="button" class="btn2" id="dSwitch">Ver como la otra persona</button><button type="button" class="btn2" id="dReset">Borrar datos de prueba</button></div></div>' : ''}
     <div class="foot"><button type="button" class="danger" id="sOut">Cerrar sesión</button><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
   (m) => {
@@ -617,6 +628,48 @@ function toast(msg, undo) {
   clearTimeout(tT); tT = setTimeout(() => { $('#toast').hidden = true; undoFn = null; }, 5000);
 }
 $('#toastBtn').onclick = async () => { const f = undoFn; $('#toast').hidden = true; undoFn = null; if (f) { try { await f(); } catch (err) { toast('No se ha podido deshacer'); } } };
+
+/* ================= avisos (push) ================= */
+let pushState = 'unsupported';
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const pushCapable = () => 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const b64ToBytes = (s) => { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from(b, (c) => c.charCodeAt(0)); };
+const swReady = () => Promise.race([navigator.serviceWorker.ready, new Promise((_, rej) => setTimeout(() => rej(new Error('El servicio de la app no está listo')), 8000))]);
+async function refreshPushState() {
+  try {
+    if (!pushCapable()) pushState = isIOS && !isStandalone() ? 'needs-install' : 'unsupported';
+    else if (Notification.permission === 'denied') pushState = 'denied';
+    else {
+      const reg = await swReady(), sub = await reg.pushManager.getSubscription();
+      if (sub && Notification.permission === 'granted') { await api.savePush(sub).catch(() => {}); pushState = 'on'; }
+      else pushState = 'off';
+    }
+  } catch { pushState = pushCapable() ? 'off' : 'unsupported'; }
+  if (view === 'hoy') render();
+}
+async function enablePush() {
+  if (!pushCapable()) { toast(isIOS ? 'Primero añade la app a la pantalla de inicio y ábrela desde el icono' : 'Este navegador no admite avisos'); return; }
+  const perm = await Notification.requestPermission();
+  if (perm !== 'granted') { pushState = perm === 'denied' ? 'denied' : 'off'; render(); return toast('Sin permiso no puedo mandarte avisos'); }
+  const reg = await swReady();
+  let sub = await reg.pushManager.getSubscription();
+  if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC_KEY) });
+  await api.savePush(sub);
+  pushState = 'on'; render();
+  toast('Avisos activados en este dispositivo');
+}
+async function disablePush() {
+  try { const reg = await swReady(), sub = await reg.pushManager.getSubscription(); if (sub) { await api.removePush(sub.endpoint); await sub.unsubscribe(); } } catch {}
+  pushState = 'off'; render(); toast('Avisos desactivados en este dispositivo');
+}
+function pushCard() {
+  if (pushState === 'on' || pushState === 'unsupported') return '';
+  const txt = pushState === 'needs-install' ? 'Para recibir avisos en el iPhone, primero añade la app a la pantalla de inicio y ábrela desde el icono.'
+    : pushState === 'denied' ? 'Los avisos están bloqueados para esta app. Actívalos en los ajustes del sistema (Notificaciones) y vuelve a abrirla.'
+    : 'Activa los avisos para enterarte de los toques, de cuándo sube su foto y de los recordatorios, aunque tengas la app cerrada.';
+  return `<section class="card" style="border:2px solid var(--wine)"><h2>Avisos</h2><p class="small mute b" style="margin:6px 0 10px">${txt}</p>${pushState === 'off' ? '<button class="btn btn-wide" data-act="pushOn">Activar avisos</button>' : ''}</section>`;
+}
 
 /* ================= service worker ================= */
 function registerSW() {
