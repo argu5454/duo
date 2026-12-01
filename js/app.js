@@ -426,7 +426,7 @@ document.addEventListener('click', async (e) => {
 });
 document.addEventListener('change', async (e) => {
   const inp = e.target.closest('[data-upload]'); if (!inp || !inp.files || !inp.files[0]) return;
-  if (inp.dataset.upload === 'daily') await uploadDaily(inp.files[0]);
+  if (inp.dataset.upload === 'daily') { const f = inp.files[0]; inp.value = ''; await openFilterEditor(f); }
 });
 const ACTIONS = {
   settings: openSettings,
@@ -507,7 +507,7 @@ async function openCamera() {
       ${cams.length > 1 ? '<button type="button" class="btn2" id="camFlip">Cambiar cámara</button>' : ''}
       <button type="button" class="btn2" id="camRe" hidden>Repetir</button>
       <button type="button" class="btn" id="camShot">Hacer foto</button>
-      <button type="button" class="btn" id="camOk" hidden>Subir</button></div>`,
+      <button type="button" class="btn" id="camOk" hidden>Usar esta</button></div>`,
   () => {
     const v = $('#camV'); v.srcObject = stream; v.style.transform = facing === 'user' ? 'scaleX(-1)' : 'none';
     modalCleanup = () => { if (stream) stream.getTracks().forEach((t) => t.stop()); if ($('#camI') && $('#camI').src) URL.revokeObjectURL($('#camI').src); };
@@ -520,17 +520,82 @@ async function openCamera() {
     };
     $('#camRe').onclick = () => { shot = null; show(false); };
     if ($('#camFlip')) $('#camFlip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await start(); } catch { toast('No se ha podido cambiar de cámara'); } };
-    $('#camOk').onclick = async () => { if (!shot) return; const b = shot; closeModal(); await uploadDaily(b); };
+    $('#camOk').onclick = async () => { if (!shot) return; const b = shot; closeModal(); await openFilterEditor(b); };
   });
 }
-async function uploadDaily(file) {
+/* ================= filtros de la foto ================= */
+const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
+const sat = (k) => (r, g, b) => { const l = lum(r, g, b); return [l + (r - l) * k, l + (g - l) * k, l + (b - l) * k]; };
+const FILTERS = [
+  ['normal', 'Normal', null],
+  ['vivo', 'Vivo', sat(1.45)],
+  ['calido', 'Cálido', (r, g, b) => [r * 1.08 + 10, g * 1.02 + 4, b * 0.86]],
+  ['frio', 'Frío', (r, g, b) => [r * 0.9, g * 1.0 + 2, b * 1.1 + 12]],
+  ['bn', 'B/N', (r, g, b) => { const l = lum(r, g, b); return [l, l, l]; }],
+  ['contraste', 'Contraste', (r, g, b) => [(r - 128) * 1.3 + 128, (g - 128) * 1.3 + 128, (b - 128) * 1.3 + 128]],
+  ['sepia', 'Sepia', (r, g, b) => [0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b]],
+  ['vintage', 'Vintage', (r, g, b) => { const s = [0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b]; return [0, 1, 2].map((i) => ([r, g, b][i] * 0.55 + s[i] * 0.45) * 0.86 + 28); }],
+  ['desvaido', 'Desvaído', (r, g, b) => { const [a, c, d] = sat(0.7)(r, g, b); return [a * 0.82 + 34, c * 0.82 + 34, d * 0.82 + 38]; }],
+  ['noche', 'Noche', (r, g, b) => { const l = lum(r, g, b); return [l * 0.75 + 10, l * 0.85 + 18, l * 1.05 + 40]; }]
+];
+const clamp = (x) => (x < 0 ? 0 : x > 255 ? 255 : x);
+function applyFilter(ctx, w, h, fn) {
+  if (!fn) return;
+  const im = ctx.getImageData(0, 0, w, h), d = im.data;
+  for (let i = 0; i < d.length; i += 4) { const o = fn(d[i], d[i + 1], d[i + 2]); d[i] = clamp(o[0]); d[i + 1] = clamp(o[1]); d[i + 2] = clamp(o[2]); }
+  ctx.putImageData(im, 0, 0);
+}
+function drawScaled(img, max) {
+  const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.naturalWidth * k)); c.height = Math.max(1, Math.round(img.naturalHeight * k));
+  const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(img, 0, 0, c.width, c.height);
+  return { c, ctx };
+}
+async function openFilterEditor(file) {
+  if (!file) return;
+  const url = URL.createObjectURL(file);
+  let img;
+  try { img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('No puedo leer esa imagen')); i.src = url; }); }
+  catch (e) { URL.revokeObjectURL(url); return toast(e.message); }
+  const prev = drawScaled(img, 720), thumbs = {};
+  for (const [id, , fn] of FILTERS) { const t = drawScaled(img, 120); applyFilter(t.ctx, t.c.width, t.c.height, fn); thumbs[id] = t.c.toDataURL('image/jpeg', 0.7); }
+  const base = prev.ctx.getImageData(0, 0, prev.c.width, prev.c.height);
+  let pick = 'normal';
+  openModal(`<h2>Elige un filtro</h2>
+    <img id="fxPrev" alt="Vista previa" style="display:block;width:100%;max-height:55dvh;object-fit:contain;border-radius:14px;background:#000">
+    <div id="fxList" style="display:flex;gap:8px;overflow-x:auto;padding:10px 2px 4px;scroll-snap-type:x mandatory">
+      ${FILTERS.map(([id, name]) => `<button type="button" data-fx="${id}" aria-pressed="${id === pick}" style="flex:none;scroll-snap-align:start;display:flex;flex-direction:column;align-items:center;gap:4px;padding:4px;border-radius:12px;min-height:0;font-size:12px;font-weight:800;border:2px solid ${id === pick ? 'var(--wine)' : 'transparent'}"><img src="${thumbs[id]}" alt="" style="width:64px;height:64px;object-fit:cover;border-radius:8px">${name}</button>`).join('')}
+    </div>
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button type="button" class="btn" id="fxOk">Subir foto</button></div>`,
+  () => {
+    modalCleanup = () => URL.revokeObjectURL(url);
+    const show = () => {
+      prev.ctx.putImageData(base, 0, 0);
+      applyFilter(prev.ctx, prev.c.width, prev.c.height, FILTERS.find((f) => f[0] === pick)[2]);
+      $('#fxPrev').src = prev.c.toDataURL('image/jpeg', 0.85);
+      for (const b of $('#fxList').children) { const on = b.dataset.fx === pick; b.setAttribute('aria-pressed', String(on)); b.style.borderColor = on ? 'var(--wine)' : 'transparent'; }
+    };
+    show();
+    $('#fxList').onclick = (e) => { const b = e.target.closest('[data-fx]'); if (!b) return; pick = b.dataset.fx; show(); };
+    $('#fxOk').onclick = async () => {
+      $('#fxOk').disabled = true; $('#fxOk').textContent = 'Preparando…';
+      const full = drawScaled(img, api.mode === 'demo' ? 700 : 1600);
+      applyFilter(full.ctx, full.c.width, full.c.height, FILTERS.find((f) => f[0] === pick)[2]);
+      const blob = await new Promise((res) => full.c.toBlob(res, 'image/jpeg', api.mode === 'demo' ? 0.7 : 0.85));
+      closeModal();
+      if (!blob) return toast('No se ha podido preparar la foto');
+      await uploadDaily(blob, true);
+    };
+  });
+}
+async function uploadDaily(file, ready = false) {
   const ts = dayStr(today());
   if (S.daily_photos.some((p) => p.user_id === me.id && p.day === ts)) return toast('Ya has subido la de hoy');
   await refreshPosted();
   if (photoSt.state !== 'abierta') { render(); return toast(photoSt.state === 'antes' ? 'Aún no ha llegado la hora de la foto' : 'Se ha pasado la hora de hoy'); }
   toast('Subiendo foto…');
   try {
-    const blob = await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82);
+    const blob = ready ? file : await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82);
     const path = `daily/${ts}/${me.id}-${rnd()}.jpg`;
     await api.upload(path, blob);
     try { S.daily_photos.unshift(await api.insert('daily_photos', { day: ts, path })); }
