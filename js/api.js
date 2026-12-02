@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 export const TABLES = ['members', 'settings', 'routines', 'routine_marks', 'todos', 'todo_marks', 'wishes',
   'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages', 'spotify_status', 'spotify_history',
-  'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes'];
+  'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes', 'recs'];
 
 const keyOf = (t, row) => t === 'wish_reservations' ? `${row.wish_id}|${row.by}`
   : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : row.id;
@@ -84,7 +84,7 @@ async function supabaseApi() {
 
 /* ---------------- Modo de prueba ---------------- */
 function demoApi() {
-  const KEY = 'duo.demo.v5', ME = 'duo.demo.me';
+  const KEY = 'duo.demo.v6', ME = 'duo.demo.me';
   const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
   let db = ls.get(KEY, null);
@@ -175,7 +175,7 @@ function demoApi() {
       if (['countdowns', 'places', 'moments'].includes(t)) defaults.created_by = m;
       if (t === 'notes') defaults.from_id = m;
       if (t === 'moods') { defaults.at = now; defaults.user_id = m; }
-      if (t === 'songs') defaults.from_id = m;
+      if (t === 'songs' || t === 'recs') defaults.from_id = m;
       const full = { ...defaults, ...row };
       (db[t] = db[t] || []).push(full); save(t); return { ...full };
     },
@@ -281,6 +281,10 @@ function seed() {
       { id: 'l2', from_id: 'e', to_id: 'g', title: 'Para nuestro aniversario', unlock_kind: 'date', moment: null, unlock_at: '2027-02-01T08:00:00.000Z', opened_at: null, created_at: iso(now - 2 * D) },
       { id: 'l3', from_id: 'g', to_id: 'e', title: 'Para tu cumple', unlock_kind: 'date', moment: null, unlock_at: '2027-04-14T08:00:00.000Z', opened_at: null, created_at: iso(now - D) }],
     letter_bodies: { l1: 'Aunque hoy sea un día gris, aquí estoy. Te quiero.', l2: 'Un año ya…', l3: '¡Feliz cumple!' },
+    recs: [
+      { id: 'rc1', from_id: 'e', to_id: 'g', kind: 'libro', title: 'Orgullo y prejuicio', creator: 'Jane Austen', note: 'Sobre todo los capítulos 34 y 58: son mis favoritos', link: null, image: null, status: 'empezado', rating: null, reply: null, created_at: iso(now - 3 * D) },
+      { id: 'rc2', from_id: 'e', to_id: 'g', kind: 'musica', title: 'Nuestra canción', creator: 'Artista de ejemplo', note: 'Escucha la letra a partir del minuto 2:10', link: 'https://open.spotify.com/', image: null, status: 'pendiente', rating: null, reply: null, created_at: iso(now - D) },
+      { id: 'rc3', from_id: 'g', to_id: 'e', kind: 'serie', title: 'Dark', creator: 'Netflix', note: 'Empieza por la temporada 1, no te saltes el episodio 4', link: null, image: null, status: 'terminado', rating: 5, reply: '¡Me ha encantado!', created_at: iso(now - 9 * D) }],
     notes: [
       { id: 'n1', from_id: 'e', to_id: 'g', body: 'Que tengas un día precioso. Esta noche te cuento una cosa 😊', show_on: null, shown_on: day(now), seen_at: null, created_at: iso(now - 5 * D) },
       { id: 'n2', from_id: 'g', to_id: 'e', body: 'Eres lo mejor de mis días', show_on: null, shown_on: null, seen_at: null, created_at: iso(now - D) },

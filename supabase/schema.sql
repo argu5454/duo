@@ -257,3 +257,5 @@ alter publication supabase_realtime add table
 -- journal_app (Pétalo, /duo/diario/): journal_settings (qué se comparte, recordatorio, ubicación), journal_entries
 -- (un registro por apartado y día con su marca «shared»), habits + habit_checks, journal_photos (photos/journal/<uid>/…),
 -- journal_push (avisos propios de Pétalo). RPC journal_set_share. El reloj horario manda el recordatorio de escribir.
+-- photo_reactions_and_recs: messages.kind ('text'|'reaction') + messages.photo_id (reacciones a la foto del día, salen en el chat);
+-- tabla recs (recomendaciones con notas, estado, nota y comentario) + avisos rec / rec_done / rec_reply. 30 filtros de foto.

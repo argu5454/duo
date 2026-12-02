@@ -107,6 +107,19 @@ Deno.serve(async (req) => {
       msgs.push({ to, title: "Foto del día", tag: "photo-" + rec.day,
         body: Number(rec.attempt) === 2 ? `${name(rec.user_id)} ha cambiado su foto del día`
           : done ? `${name(rec.user_id)} ha subido su foto. Ya podéis ver las dos` : `${name(rec.user_id)} ha subido su foto. Sube la tuya para verla` });
+    } else if (body.type === "message" && rec.kind === "reaction") {
+      const txt = String(rec.body || "");
+      msgs.push({ to: others(rec.from_id), title: "❤️ " + name(rec.from_id), tag: "react-" + rec.photo_id, url: APP_URL + "#recuerdos",
+        body: txt && txt !== "❤️" ? `Ha reaccionado a tu foto: «${txt.slice(0, 120)}»` : "Ha reaccionado a tu foto con un ❤️" });
+    } else if (body.type === "rec") {
+      msgs.push({ to: [rec.to_id], title: "Una recomendación para ti", tag: "rec-" + rec.id, url: APP_URL + "#recos",
+        body: `${name(rec.from_id)} te recomienda «${String(rec.title).slice(0, 80)}»${rec.note ? " · 📌 " + String(rec.note).slice(0, 70) : ""}` });
+    } else if (body.type === "rec_done") {
+      msgs.push({ to: [rec.from_id], title: "Recomendación terminada", tag: "recd-" + rec.id, url: APP_URL + "#recos",
+        body: `${name(rec.to_id)} ha terminado «${String(rec.title).slice(0, 80)}»${rec.rating ? " · " + "★".repeat(rec.rating) : ""}` });
+    } else if (body.type === "rec_reply") {
+      msgs.push({ to: [rec.from_id], title: `${name(rec.to_id)} sobre «${String(rec.title).slice(0, 40)}»`, tag: "recr-" + rec.id, url: APP_URL + "#recos",
+        body: String(rec.reply || "").slice(0, 140) });
     } else if (body.type === "message") {
       const txt = String(rec.body || "");
       msgs.push({ to: others(rec.from_id), title: name(rec.from_id), tag: "chat", url: APP_URL + "#recuerdos",

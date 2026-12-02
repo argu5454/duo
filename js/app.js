@@ -22,6 +22,7 @@ const ICON = {
   hoy: '<path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
   planes: '<path d="M9 6h11M9 12h11M9 18h11M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2"/>',
   quiero: '<rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-4-6-4-6-1s6 1 6 1 6 2 6-1-4-3-6 1"/>',
+  recos: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M10 7h6M10 11h4"/>',
   pelis: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4M10 9l4 2-4 2z"/>',
   recuerdos: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
   recuento: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3 16l18-7"/>'
@@ -31,13 +32,13 @@ const CAMERA = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3
 const LOCK = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
 const FLAME = '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>';
 const CHECK = '<path d="M5 12l4 4 10-10"/>';
-const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quiero', 'Quiero'], ['pelis', 'Pelis y series', 'Pelis'], ['recuento', 'Recuento'], ['recuerdos', 'Recuerdos']];
+const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quiero', 'Quiero'], ['pelis', 'Pelis y series', 'Pelis'], ['recos', 'Recomendaciones', 'Recos'], ['recuento', 'Recuento'], ['recuerdos', 'Recuerdos']];
 
 /* ================= estado ================= */
 let api, user;
 const S = Object.fromEntries(TABLES.map((t) => [t, []]));
 let me = null, partner = null, view = 'hoy', urls = {}, postedToday = [], photoSt = { state: 'cerrada' };
-const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false, counter: null, cMonth: 0, rec: 'chat', mDay: 0 };
+const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false, counter: null, cMonth: 0, rec: 'chat', mDay: 0, recs: 'para', recKind: 'all' };
 
 const member = (id) => S.members.find((m) => m.id === id);
 const nameOf = (id) => (id == null ? 'Los dos' : member(id)?.name || 'Alguien');
@@ -192,7 +193,7 @@ function render() {
   const late = lateRoutines();
   document.title = late.length ? `(${late.length}) ${APP_NAME}` : APP_NAME;
   if ('setAppBadge' in navigator) { (late.length ? navigator.setAppBadge(late.length) : navigator.clearAppBadge()).catch(() => {}); }
-  const v = { hoy: vHoy, planes: vPlanes, quiero: vQuiero, pelis: vPelis, recuento: vRecuento, recuerdos: vRecuerdos }[view];
+  const v = { hoy: vHoy, planes: vPlanes, quiero: vQuiero, pelis: vPelis, recos: vRecos, recuento: vRecuento, recuerdos: vRecuerdos }[view];
   // Conservar lo que se esté escribiendo en el chat
   const ci = $('#chatInput'), draft = ci ? ci.value : null, hadFocus = ci && document.activeElement === ci, list = $('#chatList');
   const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
@@ -266,7 +267,7 @@ const photosOf = (uid, day) => S.daily_photos.filter((p) => p.user_id === uid &&
 const latestPhoto = (uid, day) => photosOf(uid, day).slice(-1)[0];
 const uploadInput = (extra = '') => `<input type="file" accept="image/*" ${isTouch() ? 'capture="environment"' : ''} data-upload="daily" ${extra}>`;
 function photoBox(p, label, opts = {}) {
-  if (p && urls[p.path]) return `<button class="ph zoom" data-act="zoomPhoto" data-path="${esc(p.path)}" data-cap="${esc(label + ' · ' + sd(strDn(p.day)))}" aria-label="Ver la foto de ${esc(label)} en grande"><img src="${esc(urls[p.path])}" alt="${esc(label)}" loading="lazy"><span class="cap">${esc(label)}</span></button>`;
+  if (p && urls[p.path]) { const rx = reactsOf(p.id); return `<button class="ph zoom" data-act="zoomPhoto" data-path="${esc(p.path)}" data-id="${esc(p.id)}" data-cap="${esc(label + ' · ' + sd(strDn(p.day)))}" aria-label="Ver la foto de ${esc(label)} en grande"><img src="${esc(urls[p.path])}" alt="${esc(label)}" loading="lazy"><span class="cap">${esc(label)}</span>${rx.length ? `<span class="rxb" aria-label="${rx.length} reacciones">❤️${rx.length > 1 ? ' ' + rx.length : ''}</span>` : ''}</button>`; }
   if (p) return `<div class="ph" style="background:${colorOf(p.user_id)};color:#fff">${esc(label)}</div>`;
   if (opts.upload) return isTouch()
     ? `<label class="ph drop">${svg(CAMERA)}Hacer la foto<input type="file" accept="image/*" capture="environment" data-upload="daily" aria-label="Hacer mi foto del día"></label>`
@@ -307,6 +308,7 @@ function vHoy() {
           : mine ? (theirs ? photoBox(theirs, pName) : photoBox(null, '', { empty: photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} no la subió a tiempo` }))
           : photoBox(null, '', { locked: photoSt.state === 'antes' ? 'Aún no ha sonado' : theyPosted ? (photoSt.state === 'abierta' ? `${pName} ya ha subido la suya. Sube la tuya para verla` : `${pName} subió la suya, pero sin la tuya queda bloqueada`) : (photoSt.state === 'abierta' ? `${pName} aún no ha subido la suya` : `${pName} tampoco la subió`), who: partner.id })}
       </div>
+      ${mine && theirs ? rxLine(mine, theirs, pName) : ''}
       ${!mine && photoSt.state === 'abierta' && !isTouch() ? `<label class="small b" style="display:inline-block;margin-top:10px;color:var(--wineInk);text-decoration:underline;cursor:pointer;min-height:32px">o elige una foto del ordenador${uploadInput('hidden')}</label>` : ''}
       ${mine && photoSt.state === 'abierta' ? (myCount < 2
         ? `<div class="row" style="margin-top:10px">${isTouch() ? `<label class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;font-weight:800;cursor:pointer">Repetir mi foto${uploadInput('hidden')}</label>` : `<button class="btn2" style="min-height:40px;padding:0 14px" data-act="camera">Repetir mi foto</button><label class="small b" style="color:var(--wineInk);text-decoration:underline;cursor:pointer">o elegir del ordenador${uploadInput('hidden')}</label>`}<span class="small mute b">Solo una vez; la primera se guarda en Recuerdos</span></div>`
@@ -1129,7 +1131,15 @@ function markChatSeen() {
   const last = S.messages.reduce((a, m) => (m.created_at > a ? m.created_at : a), '');
   if (last && last > LS.get('duo.chatSeen', '')) LS.set('duo.chatSeen', last);
 }
-const bubbles = (ms) => ms.map((m) => `<div class="msg ${m.from_id === me.id ? 'me' : 'them'}">${m.from_id === me.id ? '' : `<b class="small" style="display:block;color:${colorOf(m.from_id)}">${esc(nameOf(m.from_id))}</b>`}${esc(m.body)}<time>${hhmm(m.created_at)}</time></div>`).join('');
+const bubbles = (ms) => ms.map((m) => {
+  const who = m.from_id === me.id ? '' : `<b class="small" style="display:block;color:${colorOf(m.from_id)}">${esc(nameOf(m.from_id))}</b>`;
+  if (m.kind === 'reaction') {
+    const p = S.daily_photos.find((x) => x.id === m.photo_id), u = p && urls[p.path], other = p && p.day !== m.day ? ` del ${sd(strDn(p.day))}` : '';
+    const head = m.from_id === me.id ? `❤️ Reaccionaste a ${p && p.user_id !== me.id ? 'la foto de ' + esc(nameOf(p.user_id)) : 'una foto'}${other}` : `❤️ Ha reaccionado a ${p && p.user_id === me.id ? 'tu foto' : 'una foto'}${other}`;
+    return `<div class="msg rx ${m.from_id === me.id ? 'me' : 'them'}">${who}<span class="small b" style="opacity:.85;display:block">${head}</span>${u ? `<button class="rxthumb" data-act="zoomPhoto" data-path="${esc(p.path)}" data-id="${esc(p.id)}" data-cap="${esc(nameOf(p.user_id) + ' · ' + sd(strDn(p.day)))}" aria-label="Ver la foto"><img src="${esc(u)}" alt="" loading="lazy"></button>` : ''}${m.body && m.body !== '❤️' ? esc(m.body) : ''}<time>${hhmm(m.created_at)}</time></div>`;
+  }
+  return `<div class="msg ${m.from_id === me.id ? 'me' : 'them'}">${who}${esc(m.body)}<time>${hhmm(m.created_at)}</time></div>`;
+}).join('');
 function vChat() {
   const ts = dayStr(today());
   const ms = S.messages.filter((m) => m.day === ts).sort((a, b) => a.created_at.localeCompare(b.created_at));
@@ -1151,6 +1161,110 @@ function bindChat() {
     try { const row = await api.insert('messages', { body: body.slice(0, 2000) }); if (!S.messages.some((m) => m.id === row.id)) S.messages.unshift(row); render(); const l = $('#chatList'); if (l) l.scrollTop = l.scrollHeight; $('#chatInput')?.focus(); }
     catch (err) { ta.value = body; toast('No se ha podido enviar: ' + err.message); }
   };
+}
+
+
+/* ================= REACCIONES A LA FOTO DEL DÍA ================= */
+const reactsOf = (pid) => S.messages.filter((m) => m.kind === 'reaction' && m.photo_id === pid).sort((a, b) => a.created_at.localeCompare(b.created_at));
+function rxLine(mine, theirs, pName) {
+  const toMe = reactsOf(mine.id).filter((m) => m.from_id !== me.id).slice(-1)[0], fromMe = reactsOf(theirs.id).filter((m) => m.from_id === me.id).slice(-1)[0];
+  return `<div class="rxline">${toMe ? `<span class="small b">❤️ ${esc(pName)}${toMe.body !== '❤️' ? ': «' + esc(toMe.body) + '»' : ' ha reaccionado a tu foto'}</span>` : ''}<button class="btn2" style="min-height:40px;padding:0 14px" data-act="react" data-id="${esc(theirs.id)}">${fromMe ? '❤️ Reaccionaste · otra' : `❤️ Reaccionar a la de ${esc(pName)}`}</button></div>`;
+}
+function openPhoto(id, path, cap, focus) {
+  const u = urls[path];
+  const p = S.daily_photos.find((x) => x.id === id), list = id ? reactsOf(id) : [];
+  if (!u && !p) return;
+  const canReact = p && p.user_id !== me.id;
+  openModal(`${u ? `<img src="${esc(u)}" alt="${esc(cap)}" style="display:block;width:100%;max-height:${canReact ? 60 : 74}dvh;object-fit:contain;border-radius:14px;background:#000">` : `<div class="ph" style="background:${colorOf(p.user_id)};color:#fff;aspect-ratio:4/3">Foto</div>`}
+    <div class="row" style="justify-content:space-between;margin-top:10px"><span class="b">${esc(cap)}</span>${list.length ? `<span class="small b mute">❤️ ${list.length}</span>` : ''}</div>
+    ${list.length ? `<div class="stack" style="margin-top:8px;gap:4px">${list.map((m) => `<div class="small"><b style="color:${colorOf(m.from_id)}">${m.from_id === me.id ? 'Tú' : esc(nameOf(m.from_id))}</b> ❤️ ${m.body !== '❤️' ? '«' + esc(m.body) + '»' : ''} <span class="mute">${hhmm(m.created_at)}</span></div>`).join('')}</div>` : ''}
+    ${canReact ? `<form id="rxF" class="row" style="flex-wrap:nowrap;margin-top:12px"><button type="button" class="heartq" id="rxQ" aria-label="Mandar solo un corazón">❤️</button><input class="f" id="rxT" maxlength="300" placeholder="Escríbele algo (opcional)" style="flex:1;margin:0"><button class="btn">Enviar</button></form><p class="small mute" style="margin:6px 0 0">Saldrá en el chat de hoy como reacción a su foto.</p>` : ''}
+    <div class="foot"><button class="btn2" data-close>Cerrar</button></div>`, () => {
+    if (!canReact) return;
+    const send = async (txt) => {
+      try {
+        const row = await api.insert('messages', { body: (txt || '❤️').slice(0, 300), kind: 'reaction', photo_id: p.id });
+        if (!S.messages.some((m) => m.id === row.id)) S.messages.unshift(row);
+        closeModal(); render(); toast('Reacción enviada ❤️');
+      } catch (err) { toast('No se ha podido enviar: ' + err.message); }
+    };
+    $('#rxQ').onclick = (e) => { e.currentTarget.classList.add('pop'); send(''); };
+    $('#rxF').onsubmit = (e) => { e.preventDefault(); send($('#rxT').value.trim()); };
+    if (focus && !isTouch()) setTimeout(() => $('#rxT')?.focus(), 50);
+  });
+}
+
+/* ================= RECOMENDACIONES ================= */
+const REC_KINDS = [['libro', '📚', 'Libro'], ['serie', '📺', 'Serie'], ['peli', '🎬', 'Peli'], ['musica', '🎵', 'Música'], ['podcast', '🎙️', 'Podcast'], ['video', '▶️', 'Vídeo'], ['juego', '🎮', 'Juego'], ['sitio', '📍', 'Sitio'], ['receta', '🍳', 'Receta'], ['otro', '✨', 'Otro']];
+const recKind = (k) => REC_KINDS.find((x) => x[0] === k) || REC_KINDS[REC_KINDS.length - 1];
+const REC_ST = [['pendiente', 'Pendiente'], ['empezado', 'Empezado'], ['terminado', 'Terminado']];
+const safeLink = (u) => (/^https?:\/\//i.test(u || '') ? u : null);
+function vRecos() {
+  const forMe = S.recs.filter((r) => r.to_id === me.id), mine = S.recs.filter((r) => r.from_id === me.id);
+  const base = ui.recs === 'para' ? forMe : mine;
+  const kinds = REC_KINDS.filter(([k]) => base.some((r) => r.kind === k));
+  const order = { empezado: 0, pendiente: 1, terminado: 2 };
+  const list = base.filter((r) => ui.recKind === 'all' || r.kind === ui.recKind).sort((a, b) => (order[a.status] - order[b.status]) || b.created_at.localeCompare(a.created_at));
+  const pend = forMe.filter((r) => r.status !== 'terminado').length;
+  return `<div class="top"><div><h1>Recomendaciones</h1><p class="mute b" style="margin:2px 0 0">Libros, series, música… con notas de lo que importa.</p></div>${partner ? '<button class="btn" data-act="recNew">＋ Recomendar</button>' : ''}</div>
+  <div class="seg" role="group" aria-label="Qué ver"><button data-act="recTab" data-v="para" aria-pressed="${ui.recs === 'para'}">Para mí${pend ? ' · ' + pend : ''}</button><button data-act="recTab" data-v="mias" aria-pressed="${ui.recs === 'mias'}">Las mías</button></div>
+  ${kinds.length > 1 ? `<div class="chips" style="margin:-4px 0 12px"><button class="chip" data-act="recKind" data-v="all" aria-pressed="${ui.recKind === 'all'}">Todo</button>${kinds.map(([k, e, l]) => `<button class="chip" data-act="recKind" data-v="${k}" aria-pressed="${ui.recKind === k}">${e} ${l}</button>`).join('')}</div>` : ''}
+  <div class="grid">${list.length ? list.map(recCard).join('') : `<div class="empty card">${ui.recs === 'para' ? `Cuando ${esc(partner ? partner.name : 'tu pareja')} te recomiende algo, aparecerá aquí.` : 'Recomiéndale un libro, una serie, una canción… y apunta los capítulos o momentos exactos.'}</div>`}</div>`;
+}
+function recCard(r) {
+  const [, e, l] = recKind(r.kind), forMe = r.to_id === me.id, link = safeLink(r.link);
+  const stars = (n, act) => [1, 2, 3, 4, 5].map((i) => act ? `<button class="star${(n || 0) >= i ? ' on' : ''}" data-act="recRate" data-id="${esc(r.id)}" data-v="${i}" aria-label="${i} estrellas">★</button>` : `<span class="star${(n || 0) >= i ? ' on' : ''}">★</span>`).join('');
+  return `<section class="card rec st-${r.status}">
+    <div class="row" style="flex-wrap:nowrap;align-items:flex-start;gap:12px">${r.image ? `<img class="cov" src="${esc(r.image)}" alt="" loading="lazy">` : `<span class="cov emo" aria-hidden="true">${e}</span>`}
+      <div style="flex:1;min-width:0"><div class="small b mute">${e} ${l} · ${forMe ? 'De ' + esc(nameOf(r.from_id)) : 'Para ' + esc(nameOf(r.to_id))} · ${esc(sd(dn(r.created_at)))}</div>
+        <h2 style="margin:2px 0 0">${esc(r.title)}</h2>${r.creator ? `<div class="small b mute">${esc(r.creator)}</div>` : ''}
+        ${link ? `<a class="small b" style="color:var(--wineInk)" href="${esc(link)}" target="_blank" rel="noopener">Abrir enlace ↗</a>` : ''}</div>
+      ${forMe ? '' : `<button class="btn2 sq" data-act="recEdit" data-id="${esc(r.id)}" aria-label="Editar">✎</button>`}</div>
+    ${r.note ? `<div class="recnote">📌 ${esc(r.note)}</div>` : ''}
+    ${forMe ? `<div class="seg" style="margin:12px 0 0" role="group" aria-label="Estado">${REC_ST.map(([k, t]) => `<button data-act="recStatus" data-id="${esc(r.id)}" data-v="${k}" aria-pressed="${r.status === k}">${t}</button>`).join('')}</div>`
+      : `<p class="small b" style="margin:10px 0 0">${r.status === 'terminado' ? '✅ Terminado' : r.status === 'empezado' ? '📖 Lo ha empezado' : '⏳ Aún pendiente'}</p>`}
+    ${forMe || r.rating ? `<div class="row" style="justify-content:space-between;margin-top:8px"><div class="stars">${stars(r.rating, forMe)}</div>${forMe ? `<button class="lnk small" data-act="recReply" data-id="${esc(r.id)}">${r.reply ? 'Cambiar comentario' : '¿Qué te ha parecido?'}</button>` : ''}</div>` : ''}
+    ${r.reply ? `<p class="small" style="margin:8px 0 0"><b style="color:${colorOf(r.to_id)}">${forMe ? 'Tú' : esc(nameOf(r.to_id))}:</b> «${esc(r.reply)}»</p>` : ''}
+  </section>`;
+}
+function recReplyForm(r) {
+  if (!r) return;
+  openModal(`<form id="fRr"><h2>¿Qué te ha parecido «${esc(r.title)}»?</h2><textarea class="f" id="rrT" rows="4" maxlength="1000" placeholder="Lo que más te gustó, el capítulo que te encantó…">${esc(r.reply || '')}</textarea>
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, () => {
+    $('#fRr').onsubmit = async (e) => { e.preventDefault(); const reply = $('#rrT').value.trim().slice(0, 1000) || null; try { await api.update('recs', { id: r.id }, { reply, updated_at: new Date().toISOString() }); r.reply = reply; closeModal(); render(); toast(`${nameOf(r.from_id)} lo verá`); } catch (err) { toast(err.message); } };
+  });
+}
+function recForm(r) {
+  if (!partner) return;
+  let kind = r?.kind || 'libro', image = r?.image || null;
+  openModal(`<form id="fRec"><h2>${r ? 'Editar recomendación' : `Recomendar a ${esc(partner.name)}`}</h2>
+    <div class="chips" id="rK" style="margin:8px 0 4px">${REC_KINDS.map(([k, e, l]) => `<button type="button" class="chip" data-k="${k}" aria-pressed="${kind === k}">${e} ${l}</button>`).join('')}</div>
+    <label class="f" for="rT">Título</label><div class="row" style="flex-wrap:nowrap"><input class="f" id="rT" maxlength="160" required value="${esc(r?.title || '')}" placeholder="El nombre del libro, la serie…" style="flex:1;margin:0"><button type="button" class="btn2" id="rS">Buscar</button></div>
+    <div id="rRes" class="stack" style="margin-top:6px"></div>
+    <label class="f" for="rC">Autor, artista o creador (opcional)</label><input class="f" id="rC" maxlength="120" value="${esc(r?.creator || '')}">
+    <label class="f" for="rN">Notas: capítulos exactos, minutos, por qué…</label><textarea class="f" id="rN" rows="3" maxlength="1000" placeholder="Lee sobre todo los capítulos 3 y 7 · la escena del minuto 42 · empieza por la temporada 2…">${esc(r?.note || '')}</textarea>
+    <label class="f" for="rL">Enlace (opcional)</label><input class="f" id="rL" inputmode="url" maxlength="500" value="${esc(r?.link || '')}" placeholder="https://…">
+    <div class="foot">${r ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">${r ? 'Guardar' : 'Recomendar'}</button></div></form>`, (m) => {
+    m.querySelectorAll('#rK [data-k]').forEach((b) => { b.onclick = () => { kind = b.dataset.k; m.querySelectorAll('#rK [data-k]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $('#rS').hidden = !['libro'].includes(kind); }; });
+    $('#rS').hidden = kind !== 'libro';
+    $('#rS').onclick = async () => {
+      const q = $('#rT').value.trim(); if (!q) return; $('#rRes').innerHTML = '<p class="small mute">Buscando…</p>';
+      try {
+        const j = await fetch(`https://openlibrary.org/search.json?q=${encodeURIComponent(q)}&limit=6&fields=title,author_name,cover_i,first_publish_year,key&lang=es`).then((x) => x.json());
+        const docs = j.docs || [];
+        $('#rRes').innerHTML = docs.length ? docs.map((d, i) => `<button type="button" class="item" style="width:100%;text-align:left;font:inherit;color:inherit" data-r="${i}">${d.cover_i ? `<img src="https://covers.openlibrary.org/b/id/${d.cover_i}-S.jpg" alt="" style="width:32px;height:46px;object-fit:cover;border-radius:4px">` : '<span style="font-size:24px">📚</span>'}<div class="tx"><b>${esc(d.title)}</b><div class="small mute">${esc((d.author_name || []).slice(0, 2).join(', '))}${d.first_publish_year ? ' · ' + d.first_publish_year : ''}</div></div></button>`).join('') : '<p class="small mute">No lo encuentro; escríbelo a mano.</p>';
+        $('#rRes').querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { const d = docs[Number(b.dataset.r)]; $('#rT').value = d.title.slice(0, 160); $('#rC').value = (d.author_name || []).slice(0, 2).join(', ').slice(0, 120); image = d.cover_i ? `https://covers.openlibrary.org/b/id/${d.cover_i}-M.jpg` : null; if (!$('#rL').value && d.key) $('#rL').value = 'https://openlibrary.org' + d.key; $('#rRes').innerHTML = ''; }; });
+      } catch { $('#rRes').innerHTML = '<p class="small mute">No se ha podido buscar ahora.</p>'; }
+    };
+    dangerBtn(async () => { await api.remove('recs', { id: r.id }); S.recs = S.recs.filter((x) => x.id !== r.id); render(); toast('Recomendación borrada'); })(m);
+    $('#fRec').onsubmit = async (e) => {
+      e.preventDefault();
+      const o = { kind, title: $('#rT').value.trim().slice(0, 160), creator: $('#rC').value.trim().slice(0, 120) || null, note: $('#rN').value.trim().slice(0, 1000) || null, link: safeLink($('#rL').value.trim()) ? $('#rL').value.trim().slice(0, 500) : null, image: kind === 'libro' || r ? image : null, updated_at: new Date().toISOString() };
+      if (!o.title) return;
+      try { if (r) { await api.update('recs', { id: r.id }, o); Object.assign(r, o); } else { S.recs.unshift(await api.insert('recs', { ...o, to_id: partner.id })); ui.recs = 'mias'; } closeModal(); if (view !== 'recos') location.hash = '#recos'; render(); toast(r ? 'Guardado' : `Recomendado a ${partner.name}`); }
+      catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
 }
 
 /* ================= RECUENTO ================= */
@@ -1292,7 +1406,15 @@ const ACTIONS = {
   cminus: async (id, uid) => { const t = today(); const evs = S.counter_events.filter((e) => e.counter_id === id && e.user_id === uid && evDay(e) === t).sort((a, b) => b.at.localeCompare(a.at)); if (!evs.length) return toast(`Hoy no hay ninguno de ${nameOf(uid)} que quitar`); await api.remove('counter_events', { id: evs[0].id }); S.counter_events = S.counter_events.filter((e) => e.id !== evs[0].id); render(); toast('Quitado uno'); },
   accent: (_, v) => { if (v === 'reset') localStorage.removeItem('duo.accent'); else LS.set('duo.accent', v); applyLook(); for (const b of document.querySelectorAll('#acc [data-v]')) b.setAttribute('aria-pressed', String(b.dataset.v === (v === 'reset' ? '#7b1e2e' : v))); },
   bgOff: () => { localStorage.removeItem('duo.bg'); applyLook(); toast('Fondo quitado'); },
-  zoomPhoto: (_, __, el) => { const u = urls[el.dataset.path]; if (!u) return; openModal(`<img src="${esc(u)}" alt="${esc(el.dataset.cap)}" style="display:block;width:100%;max-height:78dvh;object-fit:contain;border-radius:14px;background:#000"><div class="row" style="justify-content:space-between;margin-top:12px"><span class="b">${esc(el.dataset.cap)}</span><button class="btn" data-close>Cerrar</button></div>`); },
+  zoomPhoto: (_, __, el) => openPhoto(el.dataset.id, el.dataset.path, el.dataset.cap),
+  react: (id) => { const p = S.daily_photos.find((x) => x.id === id); if (p) openPhoto(p.id, p.path, `${nameOf(p.user_id)} · ${sd(strDn(p.day))}`, true); },
+  recNew: () => recForm(null),
+  recEdit: (id) => recForm(S.recs.find((r) => r.id === id)),
+  recTab: (_, v) => { ui.recs = v; render(); },
+  recKind: (_, v) => { ui.recKind = v; render(); },
+  recStatus: async (id, v) => { const r = S.recs.find((x) => x.id === id); if (!r) return; try { await api.update('recs', { id }, { status: v, updated_at: new Date().toISOString() }); r.status = v; render(); if (v === 'terminado') toast('¡Terminada! Ponle nota y cuéntale qué te ha parecido'); } catch (err) { toast(err.message); } },
+  recRate: async (id, v) => { const r = S.recs.find((x) => x.id === id); if (!r) return; const n = r.rating === Number(v) ? null : Number(v); try { await api.update('recs', { id }, { rating: n, updated_at: new Date().toISOString() }); r.rating = n; render(); } catch (err) { toast(err.message); } },
+  recReply: (id) => recReplyForm(S.recs.find((r) => r.id === id)),
   pushOn: async (_, __, el) => { el.disabled = true; try { await enablePush(); } catch (err) { toast('No se han podido activar: ' + err.message); el.disabled = false; } },
   pushOff: async () => { closeModal(); await disablePush(); },
   pushTest: async () => { try { await api.testPush(); toast('Aviso de prueba enviado: debería llegar en unos segundos'); } catch (err) { toast('No se ha podido enviar: ' + err.message); } },
@@ -1416,23 +1538,48 @@ async function openCamera() {
 /* ================= filtros de la foto ================= */
 const lum = (r, g, b) => 0.299 * r + 0.587 * g + 0.114 * b;
 const sat = (k) => (r, g, b) => { const l = lum(r, g, b); return [l + (r - l) * k, l + (g - l) * k, l + (b - l) * k]; };
+// Ayudas de los filtros: x,y van de 0 a 1 dentro de la foto
+const vig = (x, y, k = 0.9) => 1 - k * ((x - 0.5) ** 2 + (y - 0.5) ** 2) * 1.6;
+const mix = (a, b, t) => a + (b - a) * t;
+const tone = (l, lo, hi) => [mix(lo[0], hi[0], l / 255), mix(lo[1], hi[1], l / 255), mix(lo[2], hi[2], l / 255)];
+const sepiaOf = (r, g, b) => [0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b];
 const FILTERS = [
   ['normal', 'Normal', null],
   ['vivo', 'Vivo', sat(1.45)],
+  ['rosita', 'Rosita', (r, g, b) => { const [a, c, d] = sat(1.1)(r, g, b); return [a * 1.04 + 22, c * 0.94 + 6, d * 0.98 + 22]; }],
+  ['dorada', 'Hora dorada', (r, g, b, x, y) => { const [a, c, d] = sat(1.15)(r, g, b); const k = 1 - y * 0.35; return [a * 1.1 + 26 * k, c * 1.03 + 12 * k, d * 0.82]; }],
+  ['atardecer', 'Atardecer', (r, g, b, x, y) => [r * 1.08 + mix(40, 10, y), g * 0.95 + mix(12, -4, y), b * 0.9 + mix(-6, 34, y)]],
   ['calido', 'Cálido', (r, g, b) => [r * 1.08 + 10, g * 1.02 + 4, b * 0.86]],
   ['frio', 'Frío', (r, g, b) => [r * 0.9, g * 1.0 + 2, b * 1.1 + 12]],
-  ['bn', 'B/N', (r, g, b) => { const l = lum(r, g, b); return [l, l, l]; }],
+  ['pastel', 'Pastel', (r, g, b) => { const [a, c, d] = sat(0.65)(r, g, b); return [a * 0.78 + 62, c * 0.76 + 54, d * 0.78 + 62]; }],
+  ['sonador', 'Soñador', (r, g, b, x, y) => { const v = 1 - vig(x, y, 1.1); return [mix(r * 0.9 + 30, 255, v * 0.55), mix(g * 0.9 + 22, 240, v * 0.55), mix(b * 0.9 + 34, 248, v * 0.55)]; }],
+  ['fresa', 'Fresa', (r, g, b) => { const [a, c, d] = sat(1.25)(r, g, b); return [a * 1.12 + 8, c * 0.9, d * 0.96 + 10]; }],
+  ['lavanda', 'Lavanda', (r, g, b) => { const [a, c, d] = sat(0.8)(r, g, b); return [a * 0.95 + 18, c * 0.88 + 8, d * 1.05 + 30]; }],
+  ['menta', 'Menta', (r, g, b) => { const [a, c, d] = sat(0.85)(r, g, b); return [a * 0.88 + 8, c * 1.02 + 22, d * 0.98 + 18]; }],
+  ['cine', 'Cine', (r, g, b) => { const l = lum(r, g, b) / 255; return [r * 1.05 + mix(-12, 24, l), g * 1.0 + mix(6, 8, l), b * 0.98 + mix(26, -18, l)]; }],
+  ['retro', 'Años 70', (r, g, b) => { const [a, c, d] = sat(0.8)(r, g, b); return [a * 0.85 + 40, c * 0.82 + 36, d * 0.7 + 22]; }],
+  ['polaroid', 'Polaroid', (r, g, b, x, y) => { const v = vig(x, y, 0.55), [a, c, d] = sat(0.85)(r, g, b); return [(a * 0.86 + 32) * v + 6, (c * 0.84 + 28) * v + 4, (d * 0.8 + 26) * v]; }],
+  ['lomo', 'Lomo', (r, g, b, x, y) => { const v = Math.max(0, vig(x, y, 1.5)), [a, c, d] = sat(1.5)(r, g, b); return [((a - 128) * 1.3 + 128) * v, ((c - 128) * 1.3 + 128) * v, ((d - 128) * 1.2 + 128) * v]; }],
+  ['pelicula', 'Película', (r, g, b) => { const n = (Math.random() - 0.5) * 34, [a, c, d] = sat(0.9)(r, g, b); return [a * 0.9 + 18 + n, c * 0.9 + 14 + n, d * 0.86 + 12 + n]; }],
+  ['mate', 'Mate', (r, g, b) => [r * 0.84 + 30, g * 0.84 + 28, b * 0.84 + 32]],
+  ['luminoso', 'Luminoso', (r, g, b) => [r * 1.12 + 18, g * 1.12 + 18, b * 1.1 + 18]],
+  ['drama', 'Dramático', (r, g, b, x, y) => { const v = Math.max(0, vig(x, y, 1.1)), [a, c, d] = sat(0.9)(r, g, b); return [((a - 128) * 1.45 + 118) * v, ((c - 128) * 1.45 + 118) * v, ((d - 128) * 1.45 + 122) * v]; }],
   ['contraste', 'Contraste', (r, g, b) => [(r - 128) * 1.3 + 128, (g - 128) * 1.3 + 128, (b - 128) * 1.3 + 128]],
-  ['sepia', 'Sepia', (r, g, b) => [0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b]],
-  ['vintage', 'Vintage', (r, g, b) => { const s = [0.393 * r + 0.769 * g + 0.189 * b, 0.349 * r + 0.686 * g + 0.168 * b, 0.272 * r + 0.534 * g + 0.131 * b]; return [0, 1, 2].map((i) => ([r, g, b][i] * 0.55 + s[i] * 0.45) * 0.86 + 28); }],
+  ['bn', 'B/N', (r, g, b) => { const l = lum(r, g, b); return [l, l, l]; }],
+  ['noir', 'Noir', (r, g, b, x, y) => { const l = ((lum(r, g, b) - 128) * 1.55 + 120) * Math.max(0, vig(x, y, 1.2)); return [l, l, l]; }],
+  ['sepia', 'Sepia', (r, g, b) => sepiaOf(r, g, b)],
+  ['vintage', 'Vintage', (r, g, b) => { const sp = sepiaOf(r, g, b); return [0, 1, 2].map((i) => ([r, g, b][i] * 0.55 + sp[i] * 0.45) * 0.86 + 28); }],
   ['desvaido', 'Desvaído', (r, g, b) => { const [a, c, d] = sat(0.7)(r, g, b); return [a * 0.82 + 34, c * 0.82 + 34, d * 0.82 + 38]; }],
+  ['duotono', 'Dúo', (r, g, b) => tone(lum(r, g, b), [70, 12, 30], [255, 212, 224])],
+  ['oceano', 'Océano', (r, g, b) => tone(lum(r, g, b), [8, 30, 70], [190, 240, 255])],
+  ['invierno', 'Invierno', (r, g, b) => { const [a, c, d] = sat(0.6)(r, g, b); return [a * 0.92 + 20, c * 0.98 + 26, d * 1.04 + 40]; }],
   ['noche', 'Noche', (r, g, b) => { const l = lum(r, g, b); return [l * 0.75 + 10, l * 0.85 + 18, l * 1.05 + 40]; }]
 ];
 const clamp = (x) => (x < 0 ? 0 : x > 255 ? 255 : x);
 function applyFilter(ctx, w, h, fn) {
   if (!fn) return;
   const im = ctx.getImageData(0, 0, w, h), d = im.data;
-  for (let i = 0; i < d.length; i += 4) { const o = fn(d[i], d[i + 1], d[i + 2]); d[i] = clamp(o[0]); d[i + 1] = clamp(o[1]); d[i + 2] = clamp(o[2]); }
+  for (let i = 0, p = 0; i < d.length; i += 4, p++) { const x = (p % w) / w, y = Math.floor(p / w) / h; const o = fn(d[i], d[i + 1], d[i + 2], x, y); d[i] = clamp(o[0]); d[i + 1] = clamp(o[1]); d[i + 2] = clamp(o[2]); }
   ctx.putImageData(im, 0, 0);
 }
 function drawScaled(img, max) {

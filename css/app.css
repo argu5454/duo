@@ -25,7 +25,7 @@ a{color:var(--wineInk)}
 .app{display:flex;min-height:100dvh}
 .side{display:none}
 main{flex:1;padding:calc(var(--safe-t) + 18px) 16px calc(var(--safe-b) + 100px);max-width:1100px;margin:0 auto;width:100%}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));padding:6px 2px calc(var(--safe-b) + 6px)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:6px 2px calc(var(--safe-b) + 6px)}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:var(--mute);font-size:11px;font-weight:800;padding:4px 0;min-height:48px;justify-content:center}
 .tabs a[aria-current=page]{color:var(--wineInk);font-weight:900}
 .tabs svg,.side svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -304,3 +304,19 @@ button.mc{min-height:46px;padding:2px;border-radius:8px;font-weight:800;color:in
 .mdet{margin-top:12px;padding:10px 12px;border-radius:14px;background:var(--soft)}
 .mdet .mchip{background:var(--card)}
 .btn-light{background:#fff;color:var(--wine);font-weight:900}
+/* reacciones a la foto */
+.rxb{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.92);color:#c2185b;border-radius:999px;padding:2px 8px;font-size:13px;font-weight:900}
+.rxline{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.msg.rx .rxthumb{display:block;padding:0;margin:6px 0 4px;min-height:0;border-radius:12px;overflow:hidden;width:130px}
+.msg.rx .rxthumb img{display:block;width:130px;height:160px;object-fit:cover}
+.heartq{width:48px;flex:none;padding:0;font-size:24px;background:var(--soft)}
+.heartq.pop{animation:pop .4s ease}
+/* recomendaciones */
+.rec .cov{width:58px;height:84px;border-radius:8px;object-fit:cover;flex:none;background:var(--soft);display:grid;place-items:center;font-size:30px}
+.recnote{margin-top:12px;padding:10px 12px;border-radius:14px;background:color-mix(in srgb,var(--wine) 10%,var(--card));border-left:4px solid var(--wine);font-weight:700;white-space:pre-wrap;line-height:1.4}
+.rec.st-terminado{opacity:.85}
+.stars{display:flex;gap:2px}
+.star{font-size:22px;color:var(--line);line-height:1;min-height:36px;width:32px;padding:0}
+span.star{min-height:0;width:auto}
+.star.on{color:#e0a100}
+@media (max-width:420px){.tabs a{font-size:10.5px}}
