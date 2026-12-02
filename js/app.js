@@ -813,7 +813,7 @@ async function openPlaylistPicker() {
       m.querySelectorAll('.pick').forEach((b) => { b.onclick = () => set(r.playlists[Number(b.dataset.i)]); });
       const n = $('#plNone'); if (n) n.onclick = () => set(null);
     });
-  } catch (err) { closeModal(); toast('No he podido leer tus listas: ' + err.message); }
+  } catch (err) { closeModal(); toast(/403/.test(err.message) ? 'Falta un permiso: en Ajustes pulsa Desconectar y vuelve a Conectar tu Spotify' : 'No he podido leer tus listas: ' + err.message); }
 }
 function songsList(limit = 50) {
   const list = S.songs.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
