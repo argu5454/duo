@@ -2,7 +2,7 @@
 import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 
-const VERSION = '2026.12.02-5';
+const VERSION = '2026.12.03-1';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -53,7 +53,13 @@ const TRACKERS = [
   ['text', '📖', 'Querido diario', 'Escribir sobre lo que sientes y piensas ayuda a ordenarlo y a procesarlo (Pennebaker).', true],
   ['photos', '📷', 'Fotos', '', true],
 ];
-const TR = Object.fromEntries(TRACKERS.map((t) => [t[0], t]));
+const TR0 = Object.fromEntries(TRACKERS.map((t) => [t[0], t]));
+const customOf = (k) => (typeof k === 'string' && k.startsWith('c_') ? S.journal_custom.find((c) => 'c_' + c.id === k) : null);
+const ctr = (c) => ['c_' + c.id, c.emoji || '⭐', c.name, c.why || '', false, c];
+const TR = new Proxy(TR0, { get: (o, k) => o[k] || (customOf(k) ? ctr(customOf(k)) : undefined) });
+const customsOf = (uid) => S.journal_custom.filter((c) => c.user_id === uid).sort((a, b) => a.sort - b.sort || (a.created_at || '').localeCompare(b.created_at || ''));
+const trackersFor = (uid) => [...TRACKERS, ...customsOf(uid).map(ctr)];
+const CTYPES = [['check', 'Sí o no', 'Hecho / no hecho'], ['count', 'Contador', 'Sumar de uno en uno (vasos, veces…)'], ['number', 'Número', 'Escribir una cantidad (km, páginas, euros…)']];
 // Medidas con número, para objetivos y gráficas
 const METRICS = {
   sleep: { label: 'Horas de sueño', short: 'Sueño', unit: 'h', kind: 'sleep', get: (d) => (sleepHours(d) || null), agg: 'avg', op: '>=', def: 7, period: 'dia', max: 12, color: 'var(--lilac)' },
@@ -130,12 +136,12 @@ function loginView() {
 
 /* ---------------- navegación ---------------- */
 const TABS = () => [['hoy', '🌸', 'Hoy'], ['mes', '📊', 'Mes y año'], ['otro', '💞', partner ? partner.name : 'Pareja'], ['ajustes', '⚙️', 'Ajustes']];
-function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
+function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) || (h === 'panel' && isAdmin()) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
 const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="../${q}"><span aria-hidden="true">💞</span> Dúo</a><a href="./${q}" aria-current="page"><span aria-hidden="true">🌸</span> Pétalo</a></nav>`; };
 function render() {
   const nav = TABS().map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${esc(l)}</a>`).join('');
-  $('#tabs').innerHTML = nav; $('#sideLinks').innerHTML = nav; $('#sideSw').innerHTML = appSw('d');
-  const v = { hoy: () => vDayPage(ui.day), mes: () => vStats(me.id), otro: vOtro, ajustes: vSettings }[view];
+  $('#tabs').innerHTML = nav; $('#sideLinks').innerHTML = nav + (isAdmin() ? `<a href="#panel" ${view === 'panel' ? 'aria-current="page"' : ''}><span aria-hidden="true">🛠️</span>Panel</a>` : ''); $('#sideSw').innerHTML = appSw('d');
+  const v = { hoy: () => vDayPage(ui.day), mes: () => vStats(me.id), otro: vOtro, ajustes: vSettings, panel: vPanel }[view];
   $('#view').innerHTML = appSw('m') + v();
   bindView();
 }
@@ -147,6 +153,10 @@ const shareOf = (k) => !!(mySettings()?.share || {})[k];
 const enabledList = () => { const e = mySettings()?.enabled; return Array.isArray(e) ? e : TRACKERS.filter((t) => t[4]).map((t) => t[0]); };
 const hiddenList = () => (Array.isArray(mySettings()?.hidden) ? mySettings().hidden : []);
 const isOn = (k) => enabledList().includes(k) && !hiddenList().includes(k);
+const enabledFor = (uid) => { const e = settingsOf(uid).enabled; return Array.isArray(e) ? e : TRACKERS.filter((t) => t[4]).map((t) => t[0]); };
+const hiddenFor = (uid) => (Array.isArray(settingsOf(uid).hidden) ? settingsOf(uid).hidden : []);
+const isOnFor = (uid, k) => enabledFor(uid).includes(k) && !hiddenFor(uid).includes(k);
+const isAdmin = () => S.journal_admins.some((a) => a.user_id === me.id);
 const fixT = (l) => l.map((t) => (t.metric === 'move' && t.value < 1000 ? { ...t, value: 8000, period: 'dia' } : t));
 const targetsOf = (uid) => fixT(targetsOf0(uid));
 const targetsOf0 = (uid) => { const t = settingsOf(uid).targets; return Array.isArray(t) && t.length ? t : uid === me.id && !Array.isArray(settingsOf(uid).enabled) ? DEFAULT_TARGETS : (Array.isArray(t) ? t : []); };
@@ -239,6 +249,7 @@ function vDayPage(off) {
     ${mood.length ? `<div class="mchips">${mood.map((x) => `<button class="mchip" data-act="moodDel" data-id="${esc(x.id)}" title="Pulsa para borrarlo"><i>${moodInfo(x.mood)?.[1] || '•'}</i>${hhmm(x.at)}</button>`).join('')}</div>` : ''}<p class="small mute" style="margin:8px 0 0">${isToday ? 'Márcalo cada vez que cambies; se guarda con la hora (y sale también en Dúo).' : mood.length ? 'Pulsa una cara para cambiar el ánimo de ese día, o una de las de abajo para borrarla.' : 'Elige cómo estuviste ese día.'}</p>
     ${isOn('emotions') ? `<div class="row sb" style="margin-top:12px"><span class="small b">Ponle nombre a lo que sientes</span><div class="row" style="gap:6px">${why('emotions')}${shareBtn('emotions', ds)}</div></div>${whyBox('emotions')}<div class="emos">${EMOTIONS.map((x) => `<button data-act="emo" data-v="${esc(x)}" aria-pressed="${(D('emotions').list || []).includes(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
   </section>`);
+  for (const c of customsOf(uid)) if (isOn('c_' + c.id)) cards.push(customCard(c, ds, n));
   if (isOn('sleep')) { const sl = D('sleep'), h = sleepHours(sl); cards.push(card('sleep', ds, `<div class="kv" style="margin-top:10px"><label class="small b" for="sf">Me acosté</label><input class="time" id="sf" type="time" data-in="sleepFrom" value="${esc(sl.from || '')}"><label class="small b" for="st">Me levanté</label><input class="time" id="st" type="time" data-in="sleepTo" value="${esc(sl.to || '')}"></div>
     <div class="row sb" style="margin-top:10px"><span class="small b">Cómo he descansado</span><div class="scale">${[1, 2, 3, 4, 5].map((i) => `<button data-act="sleepQ" data-v="${i}" class="${(sl.q || 0) >= i ? '' : 'off'}" aria-label="${i} de 5">🌙</button>`).join('')}</div></div>
     <p class="small b mute" style="margin:8px 0 0" id="sleepH">${h ? `Has dormido ${fmtH(h)}` : ''}</p>${targetBar('sleep', n)}`)); }
@@ -276,6 +287,16 @@ function vDayPage(off) {
   <p class="small mute b" style="text-align:center;margin:18px 0 0">Nada es obligatorio: apunta solo lo que te apetezca. <a href="#ajustes" style="color:var(--pinkInk)">Elegir qué apuntar</a></p>`;
 }
 
+function customCard(c, ds, n) {
+  const k = 'c_' + c.id, d = dataOf(me.id, ds, k);
+  let body;
+  if (c.type === 'check') body = `<div class="chips" style="margin-top:10px"><button class="chip" data-act="cDone" data-k="${k}" data-v="1" aria-pressed="${d.done === true}">✓ Hecho</button><button class="chip" data-act="cDone" data-k="${k}" data-v="0" aria-pressed="${d.done === false}">Hoy no</button></div>`;
+  else body = stepper(k, 'n', d.n, c.unit || '', 1, c.type === 'count' ? null : null, 1e6, c.type === 'number');
+  if (c.target && c.type !== 'check') { const v = d.n || 0, pct = Math.min(100, v / c.target * 100); body += `<div class="prog${v >= c.target ? ' ok' : ''}"><span style="width:${Math.round(pct)}%"></span></div><div class="goalmeta"><span>🎯 Al menos ${fmt1(c.target)}${c.unit ? ' ' + esc(c.unit) : ''} al día</span><span>${v >= c.target ? '¡Conseguido!' : ''}</span></div>`; }
+  return card(k, ds, body, '', esc(c.name));
+}
+const customVal = (c, uid, ds) => { const d = dataOf(uid, ds, 'c_' + c.id); return c.type === 'check' ? (d.done === true ? 1 : d.done === false ? 0 : null) : (d.n == null || d.n === '' ? null : Number(d.n)); };
+
 /* ---------------- diario del otro (solo lectura) ---------------- */
 function vDayRead(uid, n) {
   const ds = dayStr(n), name = nameOf(uid), D = (k) => entry(uid, ds, k), cards = [];
@@ -294,6 +315,7 @@ function vDayRead(uid, n) {
   const hs = habitsOf(uid).filter((h) => (h.days || []).includes(isoDow(n))); if (hs.length) cards.push(`<section class="card"><h2>✅ Hábitos</h2><div class="habits">${hs.map((h) => { const on = checked(h.id, ds); return `<div class="hab${on ? ' on' : ''}" style="--hc:${esc(h.color || '#f4a6c0')}"><span class="ck">${on ? '✓' : ''}</span><span class="em">${esc(h.emoji || '•')}</span>${esc(h.name)}</div>`; }).join('')}</div></section>`);
   const go = D('goals'); if (go && (go.data.items || []).some((x) => x && x.t)) cards.push(`<section class="card"><h2>🎯 Tres cosas para hoy</h2><div class="list3">${go.data.items.filter((x) => x && x.t).map((x) => `<div class="b">${x.done ? '✅' : '⬜'} ${esc(x.t)}</div>`).join('')}</div></section>`);
   const gr = D('gratitude'); if (gr && (gr.data.items || []).some(Boolean)) cards.push(`<section class="card"><h2>🙏 Gratitud</h2><div class="list3">${gr.data.items.filter(Boolean).map((x) => `<div class="b">· ${esc(x)}</div>`).join('')}</div></section>`);
+  for (const c of customsOf(uid)) { const v = customVal(c, uid, ds); if (v == null || !D('c_' + c.id)) continue; cards.push(`<section class="card"><h2>${esc(c.emoji || '⭐')} ${esc(c.name)}</h2><p class="b" style="margin:8px 0 0;font-size:18px;color:var(--pinkInk)">${c.type === 'check' ? (v ? '✓ Hecho' : 'Hoy no') : `${fmt1(v)}${c.unit ? ' ' + esc(c.unit) : ''}`}</p></section>`); }
   for (const [k, label] of [['best', '✨ Un momento para guardar'], ['kindness', '💝 Un gesto amable']]) { const e = D(k); if (e && e.data.t) cards.push(`<section class="card"><h2>${label}</h2><p class="hand" style="font-size:26px;margin:6px 0 0;color:var(--pinkInk)">${esc(e.data.t)}</p></section>`); }
   const big = [], tx = D('text'), ph = photosOf(uid, ds);
   if (tx && tx.data.t) big.push(`<section class="card" style="margin-top:14px"><h2>📖 Querido diario…</h2><p style="white-space:pre-wrap;line-height:1.6;margin:10px 0 0">${esc(tx.data.t)}</p></section>`);
@@ -348,6 +370,12 @@ function vMonth(uid) {
     const avg = got.reduce((s, v) => s + v, 0) / got.length, sum = got.reduce((s, v) => s + v, 0), t = isMe && targetsOf(uid).find((x) => x.metric === mk && x.period === 'dia');
     cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><div class="stats">${M.agg === 'sum' ? '' : `<div class="stat"><div class="n">${esc(fmtVal(mk, avg))}</div><div class="l">de media</div></div>`}${M.agg === 'sum' ? `<div class="stat"><div class="n">${fmt1(sum)}</div><div class="l">${M.unit} en total</div></div><div class="stat"><div class="n">${fmt1(sum / Math.max(1, Math.min(days, today() - a + 1)) * 7)}</div><div class="l">${M.unit} por semana</div></div>` : `<div class="stat"><div class="n">${esc(fmtVal(mk, M.op === '<=' ? Math.min(...got) : Math.max(...got)))}</div><div class="l">${M.op === '<=' ? 'el día más bajo' : 'el mejor día'}</div></div>`}<div class="stat"><div class="n">${got.length}</div><div class="l">días apuntados</div></div></div>${barsChart(vals, M.max, M.color, t ? t.value : null)}</section>`);
   }
+  // Apartados propios
+  for (const c of customsOf(uid)) {
+    const vals = Array.from({ length: days }, (_, i) => customVal(c, uid, ds(i))), got = vals.filter((v) => v != null); if (!got.length) continue;
+    if (c.type === 'check') { const ok = got.filter(Boolean).length; cards.push(`<section class="card"><h2>${esc(c.emoji || '⭐')} ${esc(c.name)}</h2><div class="tgt"><div class="ring">${ring(ok / got.length * 100)}<div style="flex:1;min-width:0"><b>${plural(ok, 'día hecho', 'días hechos')}</b><div class="small mute b">de ${plural(got.length, 'día apuntado', 'días apuntados')}</div><div class="fill">${vals.map((v, i) => `<i class="${a + i > today() ? 'fut' : v === 1 ? 'ok' : v === 0 ? 'no' : ''}" title="${i + 1}"></i>`).join('')}</div></div></div></div></section>`); }
+    else { const sum = got.reduce((x, y) => x + y, 0); cards.push(`<section class="card"><h2>${esc(c.emoji || '⭐')} ${esc(c.name)}</h2><div class="stats"><div class="stat"><div class="n">${fmt1(sum / got.length)}</div><div class="l">${esc(c.unit || '')} de media</div></div><div class="stat"><div class="n">${fmt1(sum)}</div><div class="l">${esc(c.unit || '')} en total</div></div><div class="stat"><div class="n">${got.length}</div><div class="l">días apuntados</div></div></div>${barsChart(vals, c.target || 0, 'var(--pink)', c.target || null)}</section>`); }
+  }
   // Conexión, tiempo
   if (shownFor(uid, 'social')) { const sc = [0, 0, 0, 0]; for (let i = 0; i < days; i++) { const v = metricVal(uid, ds(i), 'social'); if (v != null) sc[v]++; } if (sc.some(Boolean)) cards.push(`<section class="card"><h2>🤝 Conexión</h2><div class="donut" style="margin-top:8px">${donut(SOCIAL.map((l, i) => [l, sc[i], ['#e9dfe3', '#fbcfb5', '#f4a6c0', '#c9577f'][i]]).filter((x) => x[1]))}<div class="legend">${SOCIAL.map((l, i) => sc[i] ? `<div><i style="background:${['#e9dfe3', '#fbcfb5', '#f4a6c0', '#c9577f'][i]}"></i>${l} · ${sc[i]}</div>` : '').join('')}</div></div></section>`); }
   const wc = {}; for (let i = 0; i < days; i++) { const w = dataOf(uid, ds(i), 'weather').w; if (w) wc[w] = (wc[w] || 0) + 1; }
@@ -388,6 +416,12 @@ function vYear(uid) {
     if (!vals.some((v) => v != null)) continue;
     cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><p class="small mute b" style="margin:4px 0 0">${M.agg === 'sum' ? `Total de cada mes (${M.unit})` : 'Media diaria de cada mes'}</p>${ybars(vals, M.color, M.agg === 'sum' ? 0 : M.max)}</section>`);
   }
+  // Apartados propios por mes
+  for (const c of customsOf(uid)) {
+    const vals = months.map(({ a, b }) => { const got = []; for (let d = a; d <= b; d++) { const v = customVal(c, uid, dayStr(d)); if (v != null) got.push(v); } return got.length ? got.reduce((x, y) => x + y, 0) / got.length * (c.type === 'check' ? 100 : 1) : null; });
+    if (!vals.some((v) => v != null)) continue;
+    cards.push(`<section class="card"><h2>${esc(c.emoji || '⭐')} ${esc(c.name)}</h2><p class="small mute b" style="margin:4px 0 0">${c.type === 'check' ? '% de días hechos cada mes' : 'Media diaria de cada mes'}</p>${ybars(vals, 'var(--pink)', c.type === 'check' ? 100 : 0)}</section>`);
+  }
   // Hábitos por mes
   const hs = habitsOf(uid);
   if (hs.length) cards.push(`<section class="card"><h2>✅ Hábitos por mes</h2>${hs.map((h) => { const sq = months.map(({ a, b }, i) => { if (a > today()) return '<i class="fut"></i>'; let due = 0, done = 0; for (let d = a; d <= b; d++) { if (!(h.days || []).includes(isoDow(d))) continue; due++; if (checked(h.id, dayStr(d))) done++; } const p = due ? done / due : 0; return `<i style="background:${esc(h.color || '#f4a6c0')};opacity:${due ? 0.15 + p * 0.85 : 0.08}" title="${MES[i]}: ${due ? Math.round(p * 100) + '%' : '—'}"></i>`; }).join(''); return `<div class="row" style="flex-wrap:nowrap;margin-top:8px"><span class="small b" style="width:120px;flex:none">${esc(h.emoji || '')} ${esc(h.name)}</span><div class="fill" style="grid-template-columns:repeat(12,1fr);flex:1;margin:0">${sq}</div></div>`; }).join('')}${ylab.replace('class="ylab"', 'class="ylab" style="margin-left:128px"')}</section>`);
@@ -411,14 +445,15 @@ function vSettings() {
   return `<div class="dayhead"><div><div class="d">Ajustes</div><div class="sub">${esc(me.name)}</div></div></div>
   <div class="grid two">
     <section class="card"><h2>📝 Qué quiero apuntar</h2><p class="small mute" style="margin:4px 0 6px">Activa solo lo que te sirva. Pulsa la «i» de cada apartado para ver por qué se recomienda.</p>
-      ${TRACKERS.filter(([k]) => !hiddenList().includes(k)).map(([k, e, l]) => `<label class="switch"><span>${e} ${esc(l)}</span><input type="checkbox" data-enable="${k}" ${isOn(k) ? 'checked' : ''}></label>`).join('')}
+      ${trackersFor(me.id).filter(([k]) => !hiddenList().includes(k)).map(([k, e, l]) => `<label class="switch"><span>${e} ${esc(l)}${customOf(k) ? ' <button class="lnk small" data-act="cEdit" data-id="' + esc(customOf(k).id) + '">editar</button>' : ''}</span><input type="checkbox" data-enable="${k}" ${isOn(k) ? 'checked' : ''}></label>`).join('')}
+      <button class="btn2" data-act="cNew" data-u="${esc(me.id)}" style="margin-top:10px">＋ Crear un apartado</button>${isAdmin() ? ' <a class="btn2" href="#panel" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;text-decoration:none;margin-top:10px">🛠️ Panel de control</a>' : ''}
     </section>
     <div class="grid" style="align-content:start">
       <section class="card"><div class="row sb"><h2>🎯 Mis objetivos</h2><button class="btn2" data-act="targetNew">＋ Añadir</button></div>
         ${tg.length ? tg.map((t) => `<div class="switch"><span>${esc(targetName(t))}</span><span class="row" style="gap:4px"><button class="btn2 sq" data-act="targetEdit" data-id="${esc(t.id)}" aria-label="Editar">✎</button></span></div>`).join('') : '<p class="small mute">Aún no tienes objetivos.</p>'}
         <p class="small mute" style="margin:8px 0 0">Mejor pocos y realistas. Se ven en Hoy con su barrita y en Mes y año.</p></section>
       <section class="card"><h2>👁 Qué ve ${esc(partner ? partner.name : 'tu pareja')}</h2><p class="small mute" style="margin:4px 0 6px">Lo apagado solo lo ves tú. El ánimo es el de Dúo y lo veis los dos. El texto y las fotos también se cambian día a día.</p>
-        ${TRACKERS.filter(([k]) => isOn(k)).map(([k, e, l]) => `<label class="switch"><span>${e} ${esc(l)}${['text', 'photos'].includes(k) ? ' <span class="small mute">(por defecto)</span>' : ''}</span><input type="checkbox" data-share="${k}" ${s.share && s.share[k] ? 'checked' : ''}></label>`).join('')}
+        ${trackersFor(me.id).filter(([k]) => isOn(k)).map(([k, e, l]) => `<label class="switch"><span>${e} ${esc(l)}${['text', 'photos'].includes(k) ? ' <span class="small mute">(por defecto)</span>' : ''}</span><input type="checkbox" data-share="${k}" ${s.share && s.share[k] ? 'checked' : ''}></label>`).join('')}
       </section>
       <section class="card"><h2>🖼️ Fondo</h2><div class="bgs">${BGS.map(([k, l, css]) => `<button data-act="bg" data-v="${k}" aria-pressed="${bg === k}" style="background:${css}">${esc(l)}</button>`).join('')}<label class="bgs-ph" style="display:contents"><button type="button" data-act="bgPhoto" aria-pressed="${bg === 'foto'}" style="${bg === 'foto' && localStorage.getItem('petalo.bgimg') ? `background:url('${localStorage.getItem('petalo.bgimg')}') center/cover` : 'background:var(--soft2)'}">📷 Foto</button></label></div>
         ${bg === 'foto' ? `<label class="f-l" for="bgop">Intensidad de la foto</label><input id="bgop" type="range" min="15" max="100" value="${Math.round((Number(localStorage.getItem('petalo.bgop')) || 0.45) * 100)}" style="width:100%;accent-color:var(--pinkInk)">` : ''}
@@ -485,10 +520,56 @@ function targetForm(t) {
 }
 
 /* ---------------- interacción ---------------- */
+/* ---------------- panel de control ---------------- */
+function vPanel() {
+  const people = [partner, me].filter(Boolean);
+  return `<div class="dayhead"><div><div class="d">Panel de control</div><div class="sub">Qué le sale a cada uno en Pétalo</div></div></div>
+  <p class="small mute b" style="margin:0 0 12px">Aquí eliges qué apartados le salen a cada uno y creas apartados nuevos. Lo que cada uno apunta y lo que comparte lo decide esa persona: desde aquí no se ve ni se cambia.</p>
+  <div class="grid two">${people.map((m) => `<section class="card"><div class="row sb"><h2>${m.id === me.id ? 'Tú' : esc(m.name)}</h2><button class="btn2" data-act="cNew" data-u="${esc(m.id)}">＋ Añadir apartado</button></div>
+    ${trackersFor(m.id).map(([k, e, l]) => { const c = customOf(k), sh = !!(settingsOf(m.id).share || {})[k]; return `<label class="switch"><span>${e} ${esc(l)}${c ? ` <button class="lnk small" data-act="cEdit" data-id="${esc(c.id)}">editar</button>` : ''}${m.id !== me.id && isOnFor(m.id, k) ? ` <span class="small mute">${sh ? '👁 lo comparte' : '🔒 solo lo ve ' + (fem(m.id) ? 'ella' : 'él')}</span>` : ''}</span><input type="checkbox" data-pen="${k}" data-u="${esc(m.id)}" ${isOnFor(m.id, k) ? 'checked' : ''}></label>`; }).join('')}
+  </section>`).join('')}</div>`;
+}
+async function setEnabledFor(uid, k, on) {
+  const s = settingsOf(uid), list = new Set(enabledFor(uid)), hid = new Set(hiddenFor(uid));
+  if (on) { list.add(k); hid.delete(k); } else list.delete(k);
+  const enabled = trackersFor(uid).map((t) => t[0]).filter((x) => list.has(x)), hidden = [...hid];
+  try {
+    await api.rpc('journal_admin_settings', { p_user: uid, p_enabled: enabled, p_hidden: hidden });
+    let row = S.journal_settings.find((x) => x.user_id === uid); if (!row) S.journal_settings.push(row = { user_id: uid, share: {} });
+    Object.assign(row, { enabled, hidden });
+  } catch (err) { toast('No se ha podido cambiar: ' + err.message); }
+  render();
+}
+function customForm(c, uid) {
+  uid = c ? c.user_id : uid; const who = uid === me.id ? 'ti' : nameOf(uid);
+  let type = c?.type || 'check';
+  openModal(`<form id="fC"><h2>${c ? 'Editar apartado' : 'Nuevo apartado para ' + esc(who)}</h2>
+    <div class="row" style="flex-wrap:nowrap"><input class="f" id="cE" maxlength="4" value="${esc(c?.emoji || '⭐')}" style="width:64px;text-align:center;font-size:22px" aria-label="Emoji"><input class="f" id="cN" maxlength="40" required value="${esc(c?.name || '')}" placeholder="Nombre (p. ej. Peinarse, Leer, Guitarra)"></div>
+    <label class="f-l">Cómo se apunta</label><div class="opts" id="cT">${CTYPES.map(([k, l]) => `<button type="button" data-t="${k}" aria-pressed="${type === k}">${l}</button>`).join('')}</div>
+    <p class="small mute" id="cTd" style="margin:6px 0 0">${CTYPES.find((t) => t[0] === type)[2]}</p>
+    <div id="cNum" ${type === 'check' ? 'hidden' : ''}><label class="f-l" for="cU">Unidad (opcional)</label><input class="f" id="cU" maxlength="16" value="${esc(c?.unit || '')}" placeholder="km, páginas, vasos…">
+    <label class="f-l" for="cG">Objetivo diario (opcional)</label><input class="f" id="cG" type="number" inputmode="decimal" min="0" step="any" value="${c?.target ?? ''}"></div>
+    <label class="f-l" for="cW">Nota o motivo (opcional)</label><input class="f" id="cW" maxlength="300" value="${esc(c?.why || '')}" placeholder="Sale al pulsar la «i»">
+    ${!c && uid !== me.id ? `<p class="small mute" style="margin:10px 0 0">Le saldrá a ${esc(who)} en Hoy. Si quiere que lo veas, lo puede compartir desde sus Ajustes.</p>` : ''}
+    <div class="foot">${c ? '<button type="button" class="danger" id="cDel">Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    m.querySelectorAll('[data-t]').forEach((b) => { b.onclick = () => { type = b.dataset.t; m.querySelectorAll('[data-t]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $('#cTd').textContent = CTYPES.find((t) => t[0] === type)[2]; $('#cNum').hidden = type === 'check'; }; });
+    const del = $('#cDel'); if (del) del.onclick = async () => { if (!confirm(`¿Borrar «${c.name}»? Lo apuntado se queda guardado pero deja de salir.`)) return; try { await api.remove('journal_custom', { id: c.id }); S.journal_custom = S.journal_custom.filter((x) => x.id !== c.id); await setEnabledFor(uid, 'c_' + c.id, false); closeModal(); } catch (err) { toast(err.message); } };
+    $('#fC').onsubmit = async (e) => {
+      e.preventDefault(); const name = $('#cN').value.trim(); if (!name) return;
+      const o = { name: name.slice(0, 40), emoji: $('#cE').value.trim().slice(0, 4) || '⭐', type, unit: type === 'check' ? null : $('#cU').value.trim().slice(0, 16) || null, target: type === 'check' || $('#cG').value === '' ? null : Number($('#cG').value), why: $('#cW').value.trim().slice(0, 300) || null };
+      try {
+        if (c) { await api.update('journal_custom', { id: c.id }, o); Object.assign(c, o); closeModal(); render(); }
+        else { const row = await api.insert('journal_custom', { ...o, user_id: uid, sort: customsOf(uid).length }); S.journal_custom.push(row); closeModal(); await setEnabledFor(uid, 'c_' + row.id, true); toast(`«${row.name}» añadido`); }
+      } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+
 function bindView() {
+  if (view === 'panel') document.querySelectorAll('[data-pen]').forEach((c) => { c.onchange = () => setEnabledFor(c.dataset.u, c.dataset.pen, c.checked); });
   if (view === 'ajustes') {
     document.querySelectorAll('[data-share]').forEach((c) => { c.onchange = () => setShare(c.dataset.share, c.checked); });
-    document.querySelectorAll('[data-enable]').forEach((c) => { c.onchange = async () => { const l = new Set(enabledList()); if (c.checked) l.add(c.dataset.enable); else l.delete(c.dataset.enable); await saveSettings({ enabled: TRACKERS.map((t) => t[0]).filter((k) => l.has(k)), ...(Array.isArray(mySettings().targets) && mySettings().targets.length ? {} : { targets: targetsOf(me.id) }) }); render(); }; });
+    document.querySelectorAll('[data-enable]').forEach((c) => { c.onchange = async () => { const l = new Set(enabledList()); if (c.checked) l.add(c.dataset.enable); else l.delete(c.dataset.enable); await saveSettings({ enabled: trackersFor(me.id).map((t) => t[0]).filter((k) => l.has(k)), ...(Array.isArray(mySettings().targets) && mySettings().targets.length ? {} : { targets: targetsOf(me.id) }) }); render(); }; });
     $('#remH').onchange = async (e) => { const v = e.target.value === '' ? null : Number(e.target.value); await saveSettings({ reminder_hour: v }); toast(v == null ? 'Sin recordatorio' : `Te lo recordaré a las ${v}:00`); };
     const op = $('#bgop'); if (op) op.oninput = () => { localStorage.setItem('petalo.bgop', String(op.value / 100)); applyBg(); };
     $('#bgFile').onchange = (e) => setBgPhoto(e.target.files[0]);
@@ -552,6 +633,9 @@ const ACTIONS = {
   lvl: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f, d = { ...dataOf(me.id, ds, k) }, v = Number(el.dataset.v); d[f] = d[f] === v ? null : v; saveEntry(k, ds, d); render(); },
   step: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f, d = { ...dataOf(me.id, ds, k) }, max = Number(el.dataset.max || 9999); d[f] = Math.max(0, Math.min(max, Math.round(((d[f] || 0) + Number(el.dataset.v)) * 10) / 10)); saveEntry(k, ds, d); render(); },
   count: (el) => { const ds = curDs(), k = el.dataset.k, d = { ...dataOf(me.id, ds, k) }, v = Number(el.dataset.v); d.n = (d.n || 0) === v ? v - 1 : v; saveEntry(k, ds, d); render(); },
+  cDone: (el) => { const ds = curDs(), k = el.dataset.k, d = { ...dataOf(me.id, ds, k) }, v = el.dataset.v === '1'; d.done = d.done === v ? null : v; saveEntry(k, ds, d); render(); },
+  cNew: (el) => customForm(null, el.dataset.u),
+  cEdit: (el) => { const c = S.journal_custom.find((x) => x.id === el.dataset.id); if (c) customForm(c); },
   gymDone: (el) => { const ds = curDs(), d = { ...dataOf(me.id, ds, 'gym') }, v = el.dataset.v === '1'; d.done = d.done === v ? null : v; saveEntry('gym', ds, d); render(); },
   sleepQ: (el) => { const ds = curDs(); saveEntry('sleep', ds, { ...dataOf(me.id, ds, 'sleep'), q: Number(el.dataset.v) }); render(); },
   autoWeather: () => autoWeather(),

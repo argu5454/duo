@@ -1,7 +1,7 @@
 // Pétalo · datos. Usa la misma cuenta y el mismo servidor que Dúo. Con ?demo guarda todo en este navegador.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../js/config.js';
 
-export const TABLES = ['members', 'moods', 'journal_settings', 'journal_entries', 'habits', 'habit_checks', 'journal_photos'];
+export const TABLES = ['members', 'moods', 'journal_settings', 'journal_entries', 'habits', 'habit_checks', 'journal_photos', 'journal_custom', 'journal_admins'];
 export const keyOf = (t, r) => t === 'journal_entries' ? `${r.user_id}|${r.day}|${r.kind}` : t === 'habit_checks' ? `${r.habit_id}|${r.day}` : t === 'journal_settings' ? r.user_id : r.id;
 
 export async function createApi() {
@@ -54,14 +54,14 @@ async function supabaseApi() {
 
 /* ---------- modo de prueba ---------- */
 function demoApi() {
-  const KEY = 'petalo.demo.v3';
+  const KEY = 'petalo.demo.v4';
   const me = () => { try { return JSON.parse(localStorage.getItem('petalo.demo.me')) || 'g'; } catch { return 'g'; } };
   const D = 864e5, now = Date.now();
   const dayOf = (ms) => { const d = new Date(ms - 4 * 36e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const iso = (ms) => new Date(ms).toISOString();
   const uid = () => Math.random().toString(36).slice(2, 10);
   const seed = () => {
-    const db = { members: [{ id: 'g', name: 'Guille', color: '#2c4a7a' }, { id: 'e', name: 'Eвa', color: '#c2185b' }], moods: [], journal_settings: [], journal_entries: [], habits: [], habit_checks: [], journal_photos: [], blobs: {} };
+    const db = { members: [{ id: 'g', name: 'Guille', color: '#2c4a7a' }, { id: 'e', name: 'Eвa', color: '#c2185b' }], moods: [], journal_settings: [], journal_entries: [], habits: [], habit_checks: [], journal_photos: [], journal_custom: [], journal_admins: [{ user_id: 'g' }], blobs: {} };
     const MO = ['genial', 'bien', 'normal', 'cansado', 'regular', 'mal'], W = ['sol', 'nubes', 'nublado', 'lluvia', 'sol', 'sol', 'niebla'];
     db.habits.push({ id: 'h1', user_id: 'e', name: 'Beber agua', emoji: '💧', color: '#9cc8f2', days: [1, 2, 3, 4, 5, 6, 7], sort: 0, archived: false, shared: true },
       { id: 'h2', user_id: 'e', name: 'Leer 10 páginas', emoji: '📖', color: '#c3a9ec', days: [1, 2, 3, 4, 5, 6, 7], sort: 1, archived: false, shared: true },
@@ -123,6 +123,7 @@ function demoApi() {
         else if (!['text', 'photos'].includes(a.p_kind)) db.journal_entries.filter((e) => e.user_id === m && e.kind === a.p_kind).forEach((e) => { e.shared = a.p_on; });
         save(); return null;
       }
+      if (name === 'journal_admin_settings') { let s = db.journal_settings.find((x) => x.user_id === a.p_user); if (!s) db.journal_settings.push(s = { user_id: a.p_user, share: {} }); if (a.p_enabled) s.enabled = a.p_enabled; if (a.p_hidden) s.hidden = a.p_hidden; save(); return null; }
       if (name === 'journal_new_token') { db.token = { token: uid() + uid() + uid() + uid() + 'abcd', last_used: null }; save(); return db.token.token; }
       return null;
     },

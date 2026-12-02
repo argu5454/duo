@@ -263,3 +263,5 @@ alter publication supabase_realtime add table
 -- 2026-12-02: daily_photos sin límite (attempt >= 1, photo_attempt_ok = max+1); journal_entries kinds gym/bike;
 -- journal_settings.hidden; journal_tokens + journal_new_token() para el atajo de pasos (función petalo-import);
 -- duo_notify_mood solo avisa si el ánimo es de hoy.
+-- 2026-12-03: journal_custom (apartados propios, kind 'c_<id>'), journal_admins + journal_admin_settings()
+-- (panel de control: cambia qué apartados salen a cada uno; no lee entradas ni cambia lo que comparte otra persona).
