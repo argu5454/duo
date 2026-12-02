@@ -166,7 +166,7 @@ function demoApi() {
       if (['routine_marks', 'todo_marks'].includes(t)) { defaults.by = m; defaults.at = now; }
       if (t === 'wishes') defaults.owner = m;
       if (t === 'wish_reservations') defaults.by = m;
-      if (t === 'daily_photos') { defaults.user_id = m; const n = (db[t] || []).filter((r) => r.user_id === m && r.day === row.day).length; if (n >= 2 || (row.attempt || 1) !== n + 1) throw new Error('Ya has repetido la foto de hoy'); }
+      if (t === 'daily_photos') { defaults.user_id = m; const n = (db[t] || []).filter((r) => r.user_id === m && r.day === row.day).length; if ((row.attempt || 1) !== Math.max(0, ...(db[t] || []).filter((r) => r.user_id === m && r.day === row.day).map((r) => r.attempt || 1)) + 1) throw new Error('No se ha podido guardar la foto'); }
       if (t === 'pokes') { defaults.from_id = m; defaults.at = now; }
       if (t === 'messages') { defaults.from_id = m; const d = new Date(Date.now() - 4 * 36e5); defaults.day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
       if (t === 'counter_events') { defaults.at = now; defaults.created_by = m; }

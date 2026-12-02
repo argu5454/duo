@@ -310,8 +310,8 @@ function vHoy() {
       </div>
       ${mine && theirs ? rxLine(mine, theirs, pName) : ''}
       ${!mine && photoSt.state === 'abierta' && !isTouch() ? `<label class="small b" style="display:inline-block;margin-top:10px;color:var(--wineInk);text-decoration:underline;cursor:pointer;min-height:32px">o elige una foto del ordenador${uploadInput('hidden')}</label>` : ''}
-      ${mine && photoSt.state === 'abierta' ? (myCount < 2
-        ? `<div class="row" style="margin-top:10px">${isTouch() ? `<label class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;font-weight:800;cursor:pointer">Repetir mi foto${uploadInput('hidden')}</label>` : `<button class="btn2" style="min-height:40px;padding:0 14px" data-act="camera">Repetir mi foto</button><label class="small b" style="color:var(--wineInk);text-decoration:underline;cursor:pointer">o elegir del ordenador${uploadInput('hidden')}</label>`}<span class="small mute b">Solo una vez; la primera se guarda en Recuerdos</span></div>`
+      ${mine && photoSt.state === 'abierta' ? (true
+        ? `<div class="row" style="margin-top:10px">${isTouch() ? `<label class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:999px;font-weight:800;cursor:pointer">Otra foto${uploadInput('hidden')}</label>` : `<button class="btn2" style="min-height:40px;padding:0 14px" data-act="camera">Otra foto</button><label class="small b" style="color:var(--wineInk);text-decoration:underline;cursor:pointer">o elegir del ordenador${uploadInput('hidden')}</label>`}<span class="small mute b">Sin límite: todas se guardan en Recuerdos</span></div>`
         : '<p class="small mute b" style="margin:10px 0 0">Ya has repetido la de hoy. Las dos quedan en Recuerdos.</p>') : ''}
       <p class="small mute" style="margin:10px 0 0">${mine ? (partner && !theirs ? `Cuando ${esc(pName)} suba la suya, sumáis un día más de racha.` : '') : photoSt.state === 'abierta' ? `Una al día, cuando queráis. La de ${esc(pName)} se desbloquea cuando subes la tuya${st ? ` · no perdáis la racha de ${st} ${st === 1 ? 'día' : 'días'}` : ''}.` : 'Mañana, otra oportunidad.'}</p>
     </section>
@@ -466,7 +466,7 @@ function vRecuerdosMain(seg) {
   for (const p of S.daily_photos) { const d0 = (byDay[p.day] = byDay[p.day] || {}); (d0[p.user_id] = d0[p.user_id] || []).push(p); }
   for (const k in byDay) for (const u in byDay[k]) byDay[k][u].sort((a, b) => (a.attempt || 1) - (b.attempt || 1));
   const cell = (arr, name, empty) => !arr || !arr.length ? photoBox(null, '', { empty }) : arr.length === 1 ? photoBox(arr[0], name)
-    : `<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;height:110px">${arr.map((p, i) => photoBox(p, i ? name + ' (2ª)' : name)).join('')}</div>`;
+    : `<div style="display:grid;grid-template-columns:repeat(${Math.ceil(arr.length / (arr.length > 3 ? 2 : 1))},minmax(0,1fr));grid-auto-rows:minmax(0,1fr);gap:4px;height:110px">${arr.map((p, i) => photoBox(p, i ? `${name} (${i + 1}ª)` : name)).join('')}</div>`;
   const days = Object.keys(byDay).sort().reverse();
   const shown = days.slice(0, ui.recLimit);
   const yearAgo = S.daily_photos.filter((p) => p.day === dayStr(dn(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), 12))));
@@ -1207,7 +1207,7 @@ function vRecos() {
   const list = base.filter((r) => ui.recKind === 'all' || r.kind === ui.recKind).sort((a, b) => (order[a.status] - order[b.status]) || b.created_at.localeCompare(a.created_at));
   const pend = forMe.filter((r) => r.status !== 'terminado').length;
   return `<div class="top"><div><h1>Recomendaciones</h1><p class="mute b" style="margin:2px 0 0">Libros, series, música… con notas de lo que importa.</p></div>${partner ? '<button class="btn" data-act="recNew">＋ Recomendar</button>' : ''}</div>
-  <div class="seg" role="group" aria-label="Qué ver"><button data-act="recTab" data-v="para" aria-pressed="${ui.recs === 'para'}">Para mí${pend ? ' · ' + pend : ''}</button><button data-act="recTab" data-v="mias" aria-pressed="${ui.recs === 'mias'}">Las mías</button></div>
+  <div class="seg" role="group" aria-label="Qué ver"><button data-act="recsTab" data-v="para" aria-pressed="${ui.recs === 'para'}">Para mí${pend ? ' · ' + pend : ''}</button><button data-act="recsTab" data-v="mias" aria-pressed="${ui.recs === 'mias'}">Las mías</button></div>
   ${kinds.length > 1 ? `<div class="chips" style="margin:-4px 0 12px"><button class="chip" data-act="recKind" data-v="all" aria-pressed="${ui.recKind === 'all'}">Todo</button>${kinds.map(([k, e, l]) => `<button class="chip" data-act="recKind" data-v="${k}" aria-pressed="${ui.recKind === k}">${e} ${l}</button>`).join('')}</div>` : ''}
   <div class="grid">${list.length ? list.map(recCard).join('') : `<div class="empty card">${ui.recs === 'para' ? `Cuando ${esc(partner ? partner.name : 'tu pareja')} te recomiende algo, aparecerá aquí.` : 'Recomiéndale un libro, una serie, una canción… y apunta los capítulos o momentos exactos.'}</div>`}</div>`;
 }
@@ -1410,7 +1410,7 @@ const ACTIONS = {
   react: (id) => { const p = S.daily_photos.find((x) => x.id === id); if (p) openPhoto(p.id, p.path, `${nameOf(p.user_id)} · ${sd(strDn(p.day))}`, true); },
   recNew: () => recForm(null),
   recEdit: (id) => recForm(S.recs.find((r) => r.id === id)),
-  recTab: (_, v) => { ui.recs = v; render(); },
+  recsTab: (_, v) => { ui.recs = v; render(); },
   recKind: (_, v) => { ui.recKind = v; render(); },
   recStatus: async (id, v) => { const r = S.recs.find((x) => x.id === id); if (!r) return; try { await api.update('recs', { id }, { status: v, updated_at: new Date().toISOString() }); r.status = v; render(); if (v === 'terminado') toast('¡Terminada! Ponle nota y cuéntale qué te ha parecido'); } catch (err) { toast(err.message); } },
   recRate: async (id, v) => { const r = S.recs.find((x) => x.id === id); if (!r) return; const n = r.rating === Number(v) ? null : Number(v); try { await api.update('recs', { id }, { rating: n, updated_at: new Date().toISOString() }); r.rating = n; render(); } catch (err) { toast(err.message); } },
@@ -1627,8 +1627,7 @@ async function openFilterEditor(file) {
 }
 async function uploadDaily(file, ready = false) {
   const ts = dayStr(today());
-  const attempt = photosOf(me.id, ts).length + 1;
-  if (attempt > 2) return toast('Ya has repetido la foto de hoy');
+  const attempt = Math.max(0, ...photosOf(me.id, ts).map((p) => p.attempt || 1)) + 1;
   await refreshPosted();
   if (photoSt.state !== 'abierta') { render(); return toast(photoSt.state === 'antes' ? 'Aún no ha llegado la hora de la foto' : 'Se ha pasado la hora de hoy'); }
   toast('Subiendo foto…');
