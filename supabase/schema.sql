@@ -240,3 +240,9 @@ alter publication supabase_realtime add table
 
 -- Migraciones spotify_now_playing + spotify_extra_columns: tablas spotify_status, spotify_history (lectura para la pareja),
 -- spotify_tokens y spotify_pending (solo servidor), members.music_alerts, settings.spotify_client_id, cron duo-spotify cada minuto.
+
+-- Migración nosotros_features (2 dic): settings.together_since; tablas moods, countdowns, places, moments, songs,
+-- letters + letter_bodies (el texto solo se lee al abrirla: RPC open_letter; se crean con create_letter),
+-- notes (el destinatario solo ve las entregadas; note_seen). Fotos de la historia en photos/moments/.
+-- Avisos: triggers mood/letter/letter_opened/note; el tick horario reparte notas a las 9, fechas redondas,
+-- cuentas atrás (9:00 hoy, 21:00 mañana) y cartas que ya se pueden abrir.

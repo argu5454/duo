@@ -4,7 +4,7 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 
 const sb = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!, { auth: { persistSession: false } });
 const APP_URL = "https://argu5454.github.io/duo/";
-const SCOPES = "user-read-currently-playing user-read-playback-state";
+const SCOPES = "user-read-currently-playing user-read-playback-state playlist-read-private playlist-modify-private playlist-modify-public";
 const CORS = {
   "Access-Control-Allow-Origin": "https://argu5454.github.io",
   "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
@@ -64,6 +64,48 @@ async function push(to: string[], title: string, body: string, tag: string, url 
       if (code === 404 || code === 410) await sb.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
     }
   }
+}
+
+
+/* ---------- canciones: buscar, listas y dedicar ---------- */
+async function userToken(uid: string) {
+  const cid = await clientId();
+  const { data: t } = await sb.from("spotify_tokens").select("*").eq("user_id", uid).maybeSingle();
+  if (!t) return null;
+  return await accessToken(t as Tok, cid);
+}
+const slimTrack = (it: any) => it && ({
+  track_id: it.id, title: it.name, artists: (it.artists || []).map((a: { name: string }) => a.name).join(", "),
+  image: ((it.album?.images || [])[2] || (it.album?.images || [])[0])?.url || null, url: it.external_urls?.spotify || null,
+});
+async function sget(at: string, path: string) {
+  const r = await fetch("https://api.spotify.com/v1" + path, { headers: { Authorization: `Bearer ${at}` } });
+  if (!r.ok) throw new Error("Spotify " + r.status);
+  return await r.json();
+}
+async function trackFromLink(link: string, at: string | null) {
+  const m = link.match(/open\.spotify\.com\/(?:intl-[a-z]+\/)?track\/([A-Za-z0-9]{22})/) || link.match(/spotify:track:([A-Za-z0-9]{22})/);
+  if (!m) throw new Error("Pega un enlace de una canción de Spotify");
+  const id = m[1];
+  if (at) { try { return slimTrack(await sget(at, `/tracks/${id}`)); } catch { /* seguimos con oEmbed */ } }
+  const r = await fetch("https://open.spotify.com/oembed?url=" + encodeURIComponent("https://open.spotify.com/track/" + id));
+  const j = r.ok ? await r.json() : {};
+  return { track_id: id, title: j.title || "Canción de Spotify", artists: "", image: j.thumbnail_url || null, url: "https://open.spotify.com/track/" + id };
+}
+async function addToPlaylists(trackId: string) {
+  const { data: st } = await sb.from("spotify_status").select("user_id,playlist_id,playlist_name").not("playlist_id", "is", null);
+  const out: Record<string, string> = {};
+  for (const s of st || []) {
+    try {
+      const at = await userToken(s.user_id);
+      if (!at) { out[s.user_id] = "sin_conexion"; continue; }
+      const r = await fetch(`https://api.spotify.com/v1/playlists/${s.playlist_id}/items`, {
+        method: "POST", headers: { Authorization: `Bearer ${at}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ uris: ["spotify:track:" + trackId] }) });
+      out[s.user_id] = r.ok ? "ok" : "error_" + r.status;
+    } catch (e) { out[s.user_id] = "error"; }
+  }
+  return out;
 }
 
 /* ---------- consultar a Spotify ---------- */
@@ -191,6 +233,46 @@ Deno.serve(async (req) => {
         client_id: cid, response_type: "code", redirect_uri: APP_URL, code_challenge_method: "S256", code_challenge: challenge, state: nonce, scope: SCOPES,
       });
       return json({ url });
+    }
+    if (action === "search") {
+      const at = await userToken(uid);
+      if (!at) return json({ error: "Conecta tu Spotify para buscar" }, 400);
+      const q = String(body.q || "").trim().slice(0, 100);
+      if (!q) return json({ tracks: [] });
+      const j = await sget(at, "/search?type=track&limit=10&q=" + encodeURIComponent(q));
+      return json({ tracks: (j.tracks?.items || []).map(slimTrack) });
+    }
+    if (action === "playlists") {
+      const at = await userToken(uid);
+      if (!at) return json({ error: "Conecta tu Spotify primero" }, 400);
+      const me = await sget(at, "/me");
+      const j = await sget(at, "/me/playlists?limit=50");
+      const lists = (j.items || []).filter((p: any) => p && p.owner?.id === me.id || p?.collaborative)
+        .map((p: any) => ({ id: p.id, name: p.name, image: (p.images || [])[0]?.url || null }));
+      return json({ playlists: lists });
+    }
+    if (action === "set_playlist") {
+      const id = body.id ? String(body.id).slice(0, 64) : null;
+      await sb.from("spotify_status").upsert({ user_id: uid, playlist_id: id, playlist_name: id ? String(body.name || "").slice(0, 100) : null });
+      return json({ ok: true });
+    }
+    if (action === "dedicate") {
+      let t = body.track as Record<string, string> | undefined;
+      const at = await userToken(uid);
+      if (!t && body.link) t = await trackFromLink(String(body.link), at);
+      if (!t || !t.title) return json({ error: "Elige una canción" }, 400);
+      const row = { from_id: uid, track_id: t.track_id ? String(t.track_id).slice(0, 64) : null, title: String(t.title).slice(0, 200),
+        artists: String(t.artists || "").slice(0, 200), image: t.image ? String(t.image).slice(0, 500) : null,
+        url: /^https:\/\/open\.spotify\.com\//.test(String(t.url || "")) ? String(t.url) : null,
+        note: body.note ? String(body.note).slice(0, 200) : null };
+      const { data: song, error } = await sb.from("songs").insert(row).select().single();
+      if (error) throw error;
+      const { data: members } = await sb.from("members").select("id,name");
+      const name = (members || []).find((m) => m.id === uid)?.name || "Tu pareja";
+      const to = (members || []).filter((m) => m.id !== uid).map((m) => m.id);
+      await push(to, "Una canción para ti", `${name} te ha dedicado «${row.title}»${row.artists ? " · " + row.artists : ""}`, "song", APP_URL + "#hoy");
+      const lists = row.track_id && /^[A-Za-z0-9]{22}$/.test(row.track_id) ? await addToPlaylists(row.track_id) : {};
+      return json({ ok: true, song, lists });
     }
     if (action === "refresh") return json({ ok: true, result: await pollAll(true) });
     if (action === "disconnect") {

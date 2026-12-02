@@ -2,10 +2,11 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 export const TABLES = ['members', 'settings', 'routines', 'routine_marks', 'todos', 'todo_marks', 'wishes',
-  'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages', 'spotify_status', 'spotify_history'];
+  'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages', 'spotify_status', 'spotify_history',
+  'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes'];
 
 const keyOf = (t, row) => t === 'wish_reservations' ? `${row.wish_id}|${row.by}`
-  : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : row.id;
+  : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : t === 'moods' ? `${row.user_id}|${row.day}` : row.id;
 
 export async function createApi() {
   const demo = new URLSearchParams(location.search).has('demo');
@@ -36,6 +37,8 @@ async function supabaseApi() {
     async savePush(sub) { const j = sub.toJSON(); ok(await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200), updated_at: new Date().toISOString() })); },
     async removePush(endpoint) { await sb.from('push_subscriptions').delete().eq('endpoint', endpoint); },
     async testPush() { ok(await sb.rpc('push_test')); },
+    async rpc(name, args) { return ok(await sb.rpc(name, args)); },
+    async letterBody(id) { const r = ok(await sb.from('letter_bodies').select('body').eq('letter_id', id).maybeSingle()); return r ? r.body : null; },
     async spotify(action, extra = {}) {
       const { data, error } = await sb.functions.invoke('spotify', { body: { action, ...extra } });
       if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {} throw new Error(msg); }
@@ -49,6 +52,8 @@ async function supabaseApi() {
       if (t === 'messages') q = q.order('created_at', { ascending: false }).limit(3000);
       if (t === 'counter_events') q = q.order('at', { ascending: false }).limit(10000);
       if (t === 'spotify_history') q = q.order('played_at', { ascending: false }).limit(3000);
+      if (t === 'moods') q = q.order('day', { ascending: false }).limit(1500);
+      if (t === 'songs') q = q.order('created_at', { ascending: false }).limit(500);
       return ok(await q) || [];
     },
     async insert(t, row) { return ok(await sb.from(t).insert(row).select().single()); },
@@ -79,7 +84,7 @@ async function supabaseApi() {
 
 /* ---------------- Modo de prueba ---------------- */
 function demoApi() {
-  const KEY = 'duo.demo.v1', ME = 'duo.demo.me';
+  const KEY = 'duo.demo.v2', ME = 'duo.demo.me';
   const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
   let db = ls.get(KEY, null);
@@ -93,8 +98,11 @@ function demoApi() {
     if (t === 'wish_reservations') return rows.filter((r) => r.by === m);
     if (t === 'daily_photos') { const mine = new Set(rows.filter((r) => r.user_id === m).map((r) => r.day)); return rows.filter((r) => r.user_id === m || mine.has(r.day)); }
     if (t === 'pokes') return rows.slice().sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
+    if (t === 'notes') return rows.filter((r) => r.from_id === m || (r.to_id === m && r.shown_on && r.shown_on <= todayStr()));
     return rows;
   };
+  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const FAKE = ['Nuestra canción', 'Te espero aquí', 'Luz de domingo', 'Contigo', 'Bailar en la cocina', 'Mil veces', 'Otoño en Burgos', 'Volver'].map((t, i) => ({ track_id: 'demo' + i, title: t, artists: 'Artista de ejemplo', image: null, url: 'https://open.spotify.com/' }));
   const matches = (row, match) => Object.entries(match).every(([k, v]) => row[k] === v);
   window.addEventListener('storage', (e) => { if (e.key === KEY) { db = ls.get(KEY, db); listeners.forEach((f) => f('*')); } });
   return {
@@ -105,7 +113,33 @@ function demoApi() {
     async signIn() {}, async signUp() { return 'ok'; }, async signOut() {}, async join() {},
     async whoPosted(day) { return (db.daily_photos || []).filter((r) => r.day === day).map((r) => r.user_id); },
     async savePush() {}, async removePush() {},
-    async spotify(action) { if (action === 'start') throw new Error('En el modo de prueba no se puede conectar Spotify'); return { ok: true }; },
+    async spotify(action, extra = {}) {
+      if (action === 'start') throw new Error('En el modo de prueba no se puede conectar Spotify');
+      if (action === 'search') { const q = String(extra.q || '').toLowerCase(); return { tracks: FAKE.filter((t) => !q || t.title.toLowerCase().includes(q) || q.length > 2) }; }
+      if (action === 'playlists') return { playlists: [{ id: 'pl1', name: 'Nuestras canciones', image: null }, { id: 'pl2', name: 'Para el coche', image: null }] };
+      if (action === 'set_playlist') { const st = (db.spotify_status || []).find((x) => x.user_id === me()); if (st) Object.assign(st, { playlist_id: extra.id || null, playlist_name: extra.id ? extra.name : null }); save('spotify_status'); return { ok: true }; }
+      if (action === 'dedicate') {
+        const t = extra.track || { track_id: null, title: 'Canción de un enlace', artists: '', image: null, url: 'https://open.spotify.com/' };
+        const row = { id: uid(), from_id: me(), ...t, note: extra.note || null, created_at: new Date().toISOString() };
+        (db.songs = db.songs || []).push(row); save('songs'); return { ok: true, song: row, lists: {} };
+      }
+      return { ok: true };
+    },
+    async rpc(name, a) {
+      const m = me(), now = new Date().toISOString();
+      if (name === 'create_letter') {
+        const id = uid(); (db.letters = db.letters || []).push({ id, from_id: m, to_id: a.p_to, title: a.p_title, unlock_kind: a.p_kind, unlock_at: a.p_kind === 'date' ? a.p_unlock_at : null, moment: a.p_kind === 'moment' ? a.p_moment : null, opened_at: null, created_at: now });
+        (db.letter_bodies = db.letter_bodies || {})[id] = a.p_body; save('letters'); return id;
+      }
+      if (name === 'open_letter') {
+        const l = (db.letters || []).find((x) => x.id === a.p_id); if (!l || l.to_id !== m) throw new Error('no autorizado');
+        if (!l.opened_at) { if (l.unlock_kind === 'date' && l.unlock_at > now) throw new Error('Todavía no se puede abrir'); l.opened_at = now; save('letters'); }
+        return (db.letter_bodies || {})[l.id] || '';
+      }
+      if (name === 'note_seen') { const n = (db.notes || []).find((x) => x.id === a.p_id && x.to_id === m); if (n && !n.seen_at) { n.seen_at = now; save('notes'); } return null; }
+      return null;
+    },
+    async letterBody(id) { return (db.letter_bodies || {})[id] || null; },
     async testPush() { const r = await navigator.serviceWorker?.ready; if (r) r.showNotification('Dúo', { body: '¡Los avisos funcionan en este dispositivo! (modo de prueba)', icon: 'icons/icon-192.png' }); },
     async photoStatus(day) {
       // Igual que en el servidor: abierta todo el día. Con ?ventana=abierta|antes|cerrada se fuerza para probar.
@@ -131,6 +165,9 @@ function demoApi() {
       if (t === 'counter_events') { defaults.at = now; defaults.created_by = m; }
       if (t === 'counters') defaults.created_by = m;
       if (t === 'routines') defaults.start_at = now;
+      if (['countdowns', 'places', 'moments'].includes(t)) defaults.created_by = m;
+      if (t === 'notes') defaults.from_id = m;
+      if (t === 'songs') defaults.from_id = m;
       const full = { ...defaults, ...row };
       (db[t] = db[t] || []).push(full); save(t); return { ...full };
     },
@@ -165,7 +202,7 @@ function seed() {
   const day = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   return {
     members: [{ id: 'g', name: 'Guille', color: '#2c4a7a' }, { id: 'e', name: 'Eвa', color: '#c2185b' }],
-    settings: [{ id: 1, invite_code: 'DEMO', both_color: '#7b1e2e' }],
+    settings: [{ id: 1, invite_code: 'DEMO', both_color: '#7b1e2e', together_since: '2026-02-01' }],
     routines: [
       { id: 'r1', title: 'Cenar fuera', who: null, target: 1, n: 1, unit: 'm', note: 'Probar el italiano nuevo', start_at: iso(now - 70 * D), created_at: iso(now - 70 * D) },
       { id: 'r2', title: 'Peli y manta', who: null, target: 1, n: 2, unit: 'w', note: '', start_at: iso(now - 30 * D), created_at: iso(now - 30 * D) },
@@ -213,6 +250,31 @@ function seed() {
       { id: 'mm2', from_id: 'g', body: 'Venga, elige tú', day: day(now - D), created_at: iso(now - D + 6e4) },
       { id: 'mm3', from_id: 'e', body: 'Buenos días ☀️', day: day(now), created_at: iso(now - 36e5) }
     ],
+    moods: [0, 1, 2, 3, 5, 6, 8, 9, 12].flatMap((k, i) => [
+      { user_id: 'g', day: day(now - (k + 1) * D), mood: ['genial', 'bien', 'normal', 'cansado', 'bien'][i % 5], at: iso(now - (k + 1) * D) },
+      { user_id: 'e', day: day(now - k * D), mood: ['bien', 'regular', 'genial', 'cansado', 'mal', 'bien'][i % 6], note: k === 0 ? 'Mucho trabajo hoy' : null, at: iso(now - k * D) }]),
+    countdowns: [
+      { id: 'cd1', title: 'Nuestro aniversario', date: '2026-02-01', yearly: true, icon: '💞', created_at: iso(now) },
+      { id: 'cd2', title: 'Cumple de Eвa', date: '2026-04-14', yearly: true, icon: '🎂', created_at: iso(now) },
+      { id: 'cd3', title: 'Viaje a Lisboa', date: day(now + 40 * D), yearly: false, icon: '✈️', created_at: iso(now) }],
+    places: [
+      { id: 'pl1', name: 'Catedral de Burgos', lat: 42.3405, lng: -3.7046, day: '2026-02-01', note: 'Primer paseo', created_at: iso(now) },
+      { id: 'pl2', name: 'Playa de la Concha', lat: 43.3183, lng: -1.9856, day: '2026-07-20', note: '', created_at: iso(now) },
+      { id: 'pl3', name: 'Madrid', lat: 40.4168, lng: -3.7038, day: '2026-05-10', note: '', created_at: iso(now) }],
+    moments: [
+      { id: 'mo1', title: 'Empezamos a salir', day: '2026-02-01', note: '', photo_path: null, created_at: iso(now) },
+      { id: 'mo2', title: 'Primer viaje juntos', day: '2026-07-20', note: 'San Sebastián', photo_path: null, place_id: 'pl2', created_at: iso(now) },
+      { id: 'mo3', title: 'Primer concierto', day: '2026-09-12', note: '', photo_path: null, created_at: iso(now) }],
+    songs: [{ id: 'so1', from_id: 'e', track_id: 'demo0', title: 'Nuestra canción', artists: 'Artista de ejemplo', image: null, url: 'https://open.spotify.com/', note: 'Me he acordado de ti', created_at: iso(now - 36e5) }],
+    letters: [
+      { id: 'l1', from_id: 'e', to_id: 'g', title: 'Para cuando estés triste', unlock_kind: 'moment', moment: 'Cuando estés triste', unlock_at: null, opened_at: null, created_at: iso(now - 3 * D) },
+      { id: 'l2', from_id: 'e', to_id: 'g', title: 'Para nuestro aniversario', unlock_kind: 'date', moment: null, unlock_at: '2027-02-01T08:00:00.000Z', opened_at: null, created_at: iso(now - 2 * D) },
+      { id: 'l3', from_id: 'g', to_id: 'e', title: 'Para tu cumple', unlock_kind: 'date', moment: null, unlock_at: '2027-04-14T08:00:00.000Z', opened_at: null, created_at: iso(now - D) }],
+    letter_bodies: { l1: 'Aunque hoy sea un día gris, aquí estoy. Te quiero.', l2: 'Un año ya…', l3: '¡Feliz cumple!' },
+    notes: [
+      { id: 'n1', from_id: 'e', to_id: 'g', body: 'Que tengas un día precioso. Esta noche te cuento una cosa 😊', show_on: null, shown_on: day(now), seen_at: null, created_at: iso(now - 5 * D) },
+      { id: 'n2', from_id: 'g', to_id: 'e', body: 'Eres lo mejor de mis días', show_on: null, shown_on: null, seen_at: null, created_at: iso(now - D) },
+      { id: 'n3', from_id: 'g', to_id: 'e', body: 'Mañana desayuno yo', show_on: day(now + D), shown_on: null, seen_at: null, created_at: iso(now - D) }],
     blobs: {}
   };
 }

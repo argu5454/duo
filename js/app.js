@@ -61,19 +61,20 @@ async function enter() {
   window.addEventListener('hashchange', route);
   api.onChange(onRemote);
   route();
+  setTimeout(() => { if (!anniversaryCheck()) checkNotes(); }, 600);
   registerSW();
   refreshPushState();
   setInterval(async () => { if (document.hidden) return; if (photoSt.state !== 'cerrada' || photoDay !== today()) { photoDay = today(); await refreshPosted(); } if (view === 'hoy') { render(); spRefresh(); } }, 60e3);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); spRefresh(true); } });
 }
 async function loadAll() { const res = await Promise.all(TABLES.map((t) => api.loadTable(t))); TABLES.forEach((t, i) => { S[t] = res[i]; }); await refreshPosted(); await loadUrls(); }
-async function refreshAll() { try { await loadAll(); render(); } catch {} }
+async function refreshAll() { try { await loadAll(); render(); checkNotes(); } catch {} }
 async function refreshPosted() {
   try { postedToday = await api.whoPosted(dayStr(today())); } catch { postedToday = []; }
   try { photoSt = await api.photoStatus(dayStr(today())); } catch { photoSt = { state: 'cerrada' }; }
 }
 async function loadUrls() {
-  const paths = [...S.daily_photos.map((p) => p.path), ...S.wishes.map((w) => w.image_path)].filter((p) => p && !urls[p]);
+  const paths = [...S.daily_photos.map((p) => p.path), ...S.wishes.map((w) => w.image_path), ...S.moments.map((m) => m.photo_path)].filter((p) => p && !urls[p]);
   if (paths.length) Object.assign(urls, await api.urls(paths));
 }
 const pending = new Set(); let tRemote = null, photoDay = null;
@@ -93,6 +94,7 @@ function onRemote(table, payload) {
       await loadUrls();
       me = member(user.id) || me; partner = S.members.find((m) => m.id !== me.id) || partner;
       render();
+      if (ts.includes('notes')) checkNotes();
     } catch {}
   }, 250);
 }
@@ -191,7 +193,10 @@ function render() {
   const ci = $('#chatInput'), draft = ci ? ci.value : null, hadFocus = ci && document.activeElement === ci, list = $('#chatList');
   const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
   if (view === 'recuerdos' && ui.rec === 'chat') markChatSeen();
+  const hs = {}; document.querySelectorAll('#view [data-key]').forEach((el) => { hs[el.dataset.key] = el.scrollLeft; });
   $('#view').innerHTML = v();
+  document.querySelectorAll('#view [data-key]').forEach((el) => { if (hs[el.dataset.key] != null) el.scrollLeft = hs[el.dataset.key]; else if (el.dataset.end) el.scrollLeft = el.scrollWidth; });
+  if (view === 'hoy') mountMiniMap();
   renderNav();
   if (view === 'planes' && ui.addTodo) bindTodoForm();
   if (view === 'recuerdos' && ui.rec === 'chat') {
@@ -276,13 +281,16 @@ function vHoy() {
   const sug = suggestion();
   const lastPoke = S.pokes.find((p) => p.from_id !== me.id);
   const yearAgo = S.daily_photos.filter((p) => p.day === dayStr(dn(new Date(d.getFullYear() - 1, d.getMonth(), d.getDate(), 12))));
+  const T = together();
   return `
   <div class="top"><div><h1>Hola, ${esc(me.name)}</h1><p>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}</p></div>
-    <div class="row"><span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span>
+    <div class="row"><span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span>${T ? `<button class="pill" data-act="juntos" title="Juntos desde el ${esc(fullDate(T.s0))}" aria-label="Juntos desde hace ${T.days} días">💞 ${T.days} días</button>` : ''}
     <button class="btn2 gear" data-act="settings" aria-label="Ajustes">${svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')}Ajustes</button></div></div>
   ${installHint()}
   <div class="grid">
     ${pushCard()}
+    ${vLettersCard()}
+    ${vMoodCard()}
     <section class="card">
       <div class="row" style="justify-content:space-between"><h2>Foto del día</h2><span class="small b ${photoSt.state === 'abierta' && !mine ? 'st late' : 'mute'}">${esc(photoHeader(mine))}</span></div>
       <div class="photos">
@@ -300,13 +308,16 @@ function vHoy() {
         : '<p class="small mute b" style="margin:10px 0 0">Ya has repetido la de hoy. Las dos quedan en Recuerdos.</p>') : ''}
       <p class="small mute" style="margin:10px 0 0">${mine ? (partner && !theirs ? `Cuando ${esc(pName)} suba la suya, sumáis un día más de racha.` : '') : photoSt.state === 'abierta' ? `Una al día, cuando queráis. La de ${esc(pName)} se desbloquea cuando subes la tuya${st ? ` · no perdáis la racha de ${st} ${st === 1 ? 'día' : 'días'}` : ''}.` : 'Mañana, otra oportunidad.'}</p>
     </section>
+    ${vParaCard()}
     ${vMusicCard()}
+    ${vCountdowns()}
+    ${vHistoria()}
+    ${vSitios()}
     ${sug ? `<section class="card"><h2>¿Y si…?</h2><p class="b" style="margin:6px 0 10px">${esc(sug.txt)}</p><div class="row" style="justify-content:space-between"><span class="small mute b">De vuestra lista de cosas que hacer</span><a class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;text-decoration:none;color:var(--ink)" href="#planes" data-act="goCosas">Ver lista</a></div></section>` : ''}
     <section class="card"><h2>Planes que tocan</h2>
       <div class="stack" style="margin-top:10px">${pend.length ? pend.map(({ r, s }) => `<div class="row" style="border-left:6px solid ${colorOf(r.who)};padding-left:10px;flex-wrap:nowrap"><div style="flex:1"><b>${esc(r.title)}</b><div class="st ${s.k}">${esc(s.txt)} · ${esc(nameOf(r.who))}</div></div><b class="count" style="--c:${colorOf(r.who)}">${s.c}/${s.goal}</b><button class="plus" style="--c:${colorOf(r.who)};min-height:40px;padding:0 14px" data-act="rplus" data-id="${esc(r.id)}">+1</button></div>`).join('') : '<p class="mute" style="margin:0">Todo cumplido por ahora.</p>'}</div>
     </section>
-    <section class="card"><h2>Un toque</h2><p class="small mute" style="margin:4px 0 10px">${lastPoke ? `${esc(nameOf(lastPoke.from_id))} te mandó uno ${esc(ago(lastPoke.at))}` : 'Para decir «estoy pensando en ti» sin escribir nada.'}</p>
-      <button class="btn btn-wide" data-act="poke" ${partner ? '' : 'disabled'}>Mandar un toque${partner ? ' a ' + esc(partner.name) : ''}</button></section>
+    ${partner ? '' : `<section class="card"><h2>Un toque</h2><p class="small mute">Cuando tu pareja se una podréis mandaros toques, cartas, notas y canciones.</p></section>`}
     ${yearAgo.length ? `<section class="card"><h2>Hace un año</h2><div class="mini" style="margin-top:10px">${yearAgo.map((p) => photoBox(p, nameOf(p.user_id))).join('')}</div></section>` : ''}
   </div>`;
 }
@@ -495,11 +506,13 @@ function nowPlaying(id, who) {
 function vMusicCard() {
   if (!partner) return '';
   const mine = spOf(me.id), theirs = spOf(partner.id);
+  const ls = S.songs.filter((x) => x.from_id === partner.id).sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  const ded = ls && Date.now() - Date.parse(ls.created_at) < 7 * DAY ? `<div class="dedic">${trackRow(ls, `<div class="small b" style="color:var(--wineInk)">${esc(partner.name)} te la dedicó ${esc(agoShort(ls.created_at))}</div>${ls.note ? `<div class="small mute">«${esc(ls.note)}»</div>` : ''}`, 48)}</div>` : '';
   const myLine = !mine || !mine.connected
     ? `<div class="row" style="justify-content:space-between;margin-top:12px"><span class="small mute b">Conecta el tuyo para que ${esc(partner.name)} vea lo que escuchas</span><button class="btn2" style="min-height:40px;padding:0 14px" data-act="spConnect">Conectar mi Spotify</button></div>`
     : isLive(mine) ? `<p class="small mute b" style="margin:12px 0 0">Tú: ${esc(mine.title)} · ${esc(mine.artists || '')}</p>` : '';
-  if (!theirs?.connected && !mine?.connected) return `<section class="card"><h2>Música</h2><p class="small mute" style="margin:4px 0 0">Conectad vuestro Spotify y cada uno verá lo que escucha el otro, aunque tenga Dúo cerrada.</p>${myLine}</section>`;
-  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Qué escucha ${esc(partner.name)}</h2><a href="#recuerdos" class="small b" style="color:var(--wineInk)" data-act="goMusica">Historial</a></div><div style="margin-top:10px">${nowPlaying(partner.id, partner.name)}</div>${myLine}</section>`;
+  if (!theirs?.connected && !mine?.connected) return `<section class="card"><h2>Música</h2>${ded}<p class="small mute" style="margin:4px 0 0">Conectad vuestro Spotify y cada uno verá lo que escucha el otro, aunque tenga Dúo cerrada.</p>${myLine}</section>`;
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Qué escucha ${esc(partner.name)}</h2><a href="#recuerdos" class="small b" style="color:var(--wineInk)" data-act="goMusica">Historial</a></div>${ded}<div style="margin-top:10px">${nowPlaying(partner.id, partner.name)}</div>${myLine}</section>`;
 }
 let spLast = 0;
 async function spRefresh(force) {
@@ -529,7 +542,8 @@ function vMusica() {
     if (song) song.shared = both.length > 0;
   }
   const anyConnected = people.some((p) => spOf(p.id)?.connected);
-  return `<div class="grid">
+  return `<section class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><h2>Nuestras canciones</h2>${partner ? '<button class="lnk" data-act="songNew">Dedicar una</button>' : ''}</div><div class="stack" style="margin-top:10px">${songsList(30)}</div></section>
+  <div class="grid">
     ${!anyConnected ? `<section class="card"><h2>Música</h2><p class="small mute" style="margin:4px 0 12px">Conectad vuestro Spotify desde Ajustes y aquí se irá guardando lo que escucháis cada día.</p><button class="btn" data-act="spConnect">Conectar mi Spotify</button></section>` : ''}
     ${people.map((p) => `<section class="card"><h2 style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</h2><div style="margin-top:10px">${nowPlaying(p.id, p.id === me.id ? 'Tú' : p.name).replace('aún no ha conectado', p.id === me.id ? 'aún no has conectado' : 'aún no ha conectado')}</div></section>`).join('')}
     ${song ? `<section class="sum"><div class="small b" style="opacity:.8">${song.shared ? 'VUESTRA CANCIÓN DEL MES' : 'LA MÁS ESCUCHADA DEL MES'}</div><div style="display:flex;gap:14px;align-items:center;margin-top:10px">${cover(song.r.image, 72)}<div style="min-width:0"><div style="font-size:19px;font-weight:900;line-height:1.2">${esc(song.r.title)}</div><div class="small" style="opacity:.85">${esc(song.r.artists || '')}</div><div class="small b" style="opacity:.85;margin-top:4px">Tú ${song.a} ${song.a === 1 ? 'vez' : 'veces'} · ${esc(partner.name)} ${song.b} ${song.b === 1 ? 'vez' : 'veces'}</div></div></div></section>` : ''}
@@ -538,6 +552,463 @@ function vMusica() {
   <div class="grid">${people.map((p) => { const rows = H.filter((r) => r.user_id === p.id && dn(r.played_at) === d).sort((a, b) => b.played_at.localeCompare(a.played_at)); return `<section class="card"><div class="row" style="justify-content:space-between"><h2 style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</h2><span class="small mute b">${rows.length} ${rows.length === 1 ? 'canción' : 'canciones'}</span></div><div class="stack" style="margin-top:10px">${rows.length ? rows.slice(0, 80).map((r) => trackRow(r, `<div class="small mute b">${hhmm(r.played_at)}</div>`, 44)).join('') : '<p class="small mute" style="margin:0">Nada este día.</p>'}</div></section>`; }).join('')}</div>
   <h2 style="font-size:19px;margin:20px 0 10px">Lo más escuchado esta semana</h2>
   <div class="grid">${people.map((p) => { const top = topTracks(H.filter((r) => r.user_id === p.id && dn(r.played_at) > t - 7), 5); return `<section class="card"><h2 style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</h2><div class="stack" style="margin-top:10px">${top.length ? top.map((r, i) => trackRow(r, `<div class="small mute b">${r.n} ${r.n === 1 ? 'vez' : 'veces'}</div>`, 44).replace(/^<(a|div) class="trk"/, `<$1 class="trk" data-n="${i + 1}"`)).join('') : '<p class="small mute" style="margin:0">Aún nada esta semana.</p>'}</div></section>`; }).join('')}</div>`;
+}
+
+
+/* ================= NOSOTROS: ánimo, juntos, cuentas atrás, cartas, notas, historia, sitios, canciones ================= */
+const MOODS = [['genial', '😄', 'Genial', '#2e9d5b'], ['bien', '🙂', 'Bien', '#7cbf55'], ['normal', '😐', 'Normal', '#c9b458'], ['cansado', '😴', 'Cansad@', '#8a7fc0'], ['regular', '😕', 'Regular', '#e08a3c'], ['mal', '😢', 'Mal', '#c2413b']];
+const moodInfo = (k) => MOODS.find((m) => m[0] === k);
+const fem = (id) => /[aа]$/i.test(nameOf(id));
+const moodLabel = (k, id) => { const m = moodInfo(k); return m ? m[2].replace('@', fem(id) ? 'a' : 'o') : k; };
+const moodOf = (id, ds) => S.moods.find((x) => x.user_id === id && x.day === ds);
+const fullDate = (n) => { const d = dDate(n); return `${d.getDate()} de ${MES[d.getMonth()]} de ${d.getFullYear()}`; };
+const shortDate = (s) => { const n = strDn(s), d = dDate(n); return `${d.getDate()} ${MES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`; };
+const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
+const inDays = (n) => { const k = n - today(); return k === 0 ? 'hoy' : k === 1 ? 'mañana' : k === -1 ? 'ayer' : k > 0 ? `en ${k} días` : `hace ${-k} días`; };
+const localMidnightIso = (ds) => { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d, 0, 0, 0).toISOString(); };
+
+/* ---------- ánimo ---------- */
+function vMoodCard() {
+  const ts = dayStr(today()), mine = moodOf(me.id, ts), theirs = partner && moodOf(partner.id, ts);
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>¿Cómo estás hoy?</h2><button class="lnk" data-act="moodCal">Calendario</button></div>
+  <div class="moods" role="group" aria-label="Tu ánimo de hoy">${MOODS.map(([k, e]) => `<button data-act="mood" data-v="${k}" aria-pressed="${mine?.mood === k}"><span aria-hidden="true">${e}</span><small>${esc(moodLabel(k, me.id))}</small></button>`).join('')}</div>
+  ${mine ? `<button class="lnk small" style="margin-top:4px" data-act="moodNote">${mine.note ? '«' + esc(mine.note) + '» · cambiar' : 'Añadir por qué (opcional)'}</button>` : ''}
+  ${partner ? `<div class="mrow">${theirs ? `<span class="em" aria-hidden="true">${moodInfo(theirs.mood)?.[1] || '•'}</span><div><b>${esc(partner.name)} está ${esc(moodLabel(theirs.mood, partner.id).toLowerCase())}</b>${theirs.note ? `<div class="small mute">«${esc(theirs.note)}»</div>` : ''}</div>` : `<span class="em" aria-hidden="true">·</span><div class="small mute b">${esc(partner.name)} aún no ha dicho cómo está hoy</div>`}</div>` : ''}
+  </section>`;
+}
+async function setMood(k) {
+  const ts = dayStr(today()), cur = moodOf(me.id, ts);
+  if (cur && cur.mood === k) return;
+  const row = await api.upsert('moods', { user_id: me.id, day: ts, mood: k, note: cur?.note ?? null });
+  S.moods = S.moods.filter((x) => !(x.user_id === me.id && x.day === ts)); S.moods.unshift(row); render();
+}
+function moodNoteForm() {
+  const ts = dayStr(today()), cur = moodOf(me.id, ts); if (!cur) return;
+  openModal(`<form id="fMo"><h2>¿Por qué?</h2><input class="f" id="moN" maxlength="140" value="${esc(cur.note || '')}" placeholder="Mucho trabajo, he dormido fatal, ¡me han dado una buena noticia!…">
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, () => {
+    $('#fMo').onsubmit = async (e) => { e.preventDefault(); const note = $('#moN').value.trim().slice(0, 140) || null; try { await api.update('moods', { user_id: me.id, day: ts }, { note }); cur.note = note; closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
+  });
+}
+function openMoodCal(off = 0) {
+  const t = dDate(today()), first = new Date(t.getFullYear(), t.getMonth() + off, 1, 12), m0 = dn(first);
+  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate(), lead = (first.getDay() + 6) % 7;
+  const people = [me, partner].filter(Boolean), cells = [];
+  for (let i = 0; i < lead; i++) cells.push('<div></div>');
+  for (let d = 0; d < days; d++) {
+    const n = m0 + d, ds = dayStr(n);
+    cells.push(`<div class="mc${n === today() ? ' today' : ''}"><span class="d">${d + 1}</span><span class="ems">${people.map((p) => { const x = moodOf(p.id, ds); return x ? `<i title="${esc(p.name)}: ${esc(moodLabel(x.mood, p.id))}">${moodInfo(x.mood)?.[1] || '•'}</i>` : '<i class="e"></i>'; }).join('')}</span></div>`);
+  }
+  const stats = people.map((p) => {
+    const cnt = {}; for (let d = 0; d < days; d++) { const x = moodOf(p.id, dayStr(m0 + d)); if (x) cnt[x.mood] = (cnt[x.mood] || 0) + 1; }
+    const tot = Object.values(cnt).reduce((a, b) => a + b, 0);
+    return `<div><b style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</b> <span class="small mute b">${plural(tot, 'día', 'días')}</span><div class="mbar">${tot ? MOODS.filter(([k]) => cnt[k]).map(([k, e, , c]) => `<span style="flex:${cnt[k]};background:${c}" title="${esc(moodLabel(k, p.id))}: ${cnt[k]}">${e} ${cnt[k]}</span>`).join('') : '<span class="small mute" style="padding:0 8px">Sin datos este mes</span>'}</div></div>`;
+  }).join('');
+  openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Ánimo · ${MES[first.getMonth()]}${first.getFullYear() !== t.getFullYear() ? ' ' + first.getFullYear() : ''}</h2><div class="row" style="flex-wrap:nowrap"><button class="btn2 sq" id="mcP" aria-label="Mes anterior">‹</button><button class="btn2 sq" id="mcN" aria-label="Mes siguiente" ${off >= 0 ? 'disabled' : ''}>›</button></div></div>
+    <p class="small mute b" style="margin:6px 0 10px">En cada día: ${people.map((p, i) => `${i ? 'a la derecha' : 'a la izquierda'} ${p.id === me.id ? 'tú' : esc(p.name)}`).join(', ')}</p>
+    <div class="mcal">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => `<div class="h">${d}</div>`).join('')}${cells.join('')}</div>
+    <div class="stack" style="margin-top:14px">${stats}</div>
+    <div class="foot"><button class="btn" data-close>Cerrar</button></div>`, () => { $('#mcP').onclick = () => openMoodCal(off - 1); $('#mcN').onclick = () => openMoodCal(off + 1); });
+}
+
+/* ---------- juntos desde ---------- */
+function together() {
+  const s = S.settings[0]?.together_since; if (!s) return null;
+  const s0 = strDn(s), days = today() - s0, a = dDate(s0), t = dDate(today());
+  let months = (t.getFullYear() - a.getFullYear()) * 12 + t.getMonth() - a.getMonth(); if (t.getDate() < a.getDate()) months--;
+  months = Math.max(0, months);
+  const rest = today() - dn(new Date(a.getFullYear(), a.getMonth() + months, a.getDate(), 12));
+  return { s0, days, months, rest };
+}
+function nextMilestone(T) {
+  const a = dDate(T.s0), nm = T.months + 1, c = [];
+  c.push([dn(new Date(a.getFullYear(), a.getMonth() + nm, a.getDate(), 12)), nm % 12 === 0 ? plural(nm / 12, 'año', 'años') : plural(nm, 'mes', 'meses')]);
+  const h = (Math.floor(T.days / 100) + 1) * 100; c.push([T.s0 + h, `${h} días`]);
+  c.sort((x, y) => x[0] - y[0]);
+  return { in: c[0][0] - today(), what: c[0][1] };
+}
+const durTxt = (T) => { const y = Math.floor(T.months / 12), m = T.months % 12, parts = []; if (y) parts.push(plural(y, 'año', 'años')); if (m) parts.push(plural(m, 'mes', 'meses')); if (T.rest || !parts.length) parts.push(plural(T.rest, 'día', 'días')); return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' y ' + parts[parts.length - 1] : parts[0]; };
+function openJuntos(celebrate = false) {
+  const T = together(), set = S.settings[0] || {}, nm = T && nextMilestone(T);
+  openModal(`${T ? `<div class="juntos">${celebrate ? '<div class="party" aria-hidden="true">💞</div><h2 style="margin:0 0 4px">¡Feliz aniversario!</h2>' : ''}<div class="small b mute">JUNTOS DESDE EL ${esc(fullDate(T.s0).toUpperCase())}</div><div class="big">${T.days}</div><div class="b">días · ${esc(durTxt(T))}</div>${nm ? `<p class="small mute b" style="margin:6px 0 0">${nm.in === 1 ? 'Mañana' : `Dentro de ${nm.in} días`}: ${esc(nm.what)} juntos</p>` : ''}</div>${yearSummary()}` : '<h2>Juntos desde</h2><p class="mute">Pon la fecha en la que empezasteis.</p>'}
+    <details style="margin-top:14px" ${T ? '' : 'open'}><summary class="small b mute" style="cursor:pointer;min-height:32px">Cambiar la fecha</summary><div class="row" style="margin-top:8px;flex-wrap:nowrap"><input class="f" type="date" id="tsD" value="${esc(set.together_since || '')}" style="flex:1;margin:0"><button class="btn2" id="tsS">Guardar</button></div></details>
+    <div class="foot"><button class="btn" data-close>Cerrar</button></div>`, () => {
+    $('#tsS').onclick = async () => { const v = $('#tsD').value; if (!v) return; try { await api.update('settings', { id: 1 }, { together_since: v }); set.together_since = v; closeModal(); render(); openJuntos(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
+  });
+}
+function yearSummary() {
+  const T = together(); if (!T || T.days < 0) return '';
+  const a = dDate(T.s0), years = Math.floor(T.months / 12);
+  const annivToday = years > 0 && T.rest === 0 && T.months % 12 === 0;
+  const yStart = (k) => dn(new Date(a.getFullYear() + k, a.getMonth(), a.getDate(), 12));
+  const s = annivToday ? yStart(years - 1) : yStart(years), e = annivToday ? today() - 1 : today();
+  const inR = (t) => { const x = dn(t); return x >= s && x <= e; }, inRd = (ds) => { const x = strDn(ds); return x >= s && x <= e; };
+  const ids = S.members.map((m) => m.id), byDay = {};
+  for (const p of S.daily_photos) if (inRd(p.day)) (byDay[p.day] = byDay[p.day] || new Set()).add(p.user_id);
+  const both = Object.keys(byDay).filter((k) => ids.length === 2 && ids.every((i) => byDay[k].has(i))).map(strDn).sort((x, y) => x - y);
+  let best = 0, run = 0, prev = null; for (const d of both) { run = prev != null && d === prev + 1 ? run + 1 : 1; best = Math.max(best, run); prev = d; }
+  const planes = S.routine_marks.filter((x) => inR(x.at)).length + S.todo_marks.filter((x) => inR(x.at)).length + S.todos.filter((x) => x.done_at && inR(x.done_at)).length;
+  const fav = (uid) => { const c = {}; for (const x of S.moods) if (x.user_id === uid && inRd(x.day)) c[x.mood] = (c[x.mood] || 0) + 1; return Object.keys(c).sort((p, q) => c[q] - c[p])[0]; };
+  const cnt = new Map();
+  for (const r of S.spotify_history) if (inR(r.played_at)) { const k = r.track_id || r.title, x = cnt.get(k) || { r, a: 0, b: 0 }; if (r.user_id === me.id) x.a++; else x.b++; cnt.set(k, x); }
+  const song = [...cnt.values()].filter((x) => x.a && x.b).sort((x, y) => (Math.min(y.a, y.b) - Math.min(x.a, x.b)) || (y.a + y.b - x.a - x.b))[0];
+  const pics = S.daily_photos.filter((p) => inRd(p.day) && urls[p.path]).sort((p, q) => q.day.localeCompare(p.day));
+  const pick = []; const step = Math.max(1, Math.floor(pics.length / 9)); for (let i = 0; i < pics.length && pick.length < 9; i += step) pick.push(pics[i]);
+  const st = (n, l) => `<div><div class="n">${n}</div><div class="l">${l}</div></div>`;
+  const title = annivToday ? (years === 1 ? 'Vuestro primer año' : `Vuestro año número ${years}`) : years ? `Vuestro año número ${years + 1}, hasta hoy` : 'Vuestro primer año, hasta hoy';
+  const moods = [me, partner].filter(Boolean).map((p) => { const k = fav(p.id); return k ? `${p.id === me.id ? 'Tú' : esc(p.name)}: casi siempre ${moodInfo(k)?.[1] || ''} ${esc(moodLabel(k, p.id).toLowerCase())}` : ''; }).filter(Boolean).join(' · ');
+  return `<section class="sum" style="margin-top:14px"><div class="small b" style="opacity:.85">${esc(title.toUpperCase())}</div><div class="b" style="opacity:.85;margin-bottom:12px">${esc(sd(s))} ${dDate(s).getFullYear()} – ${esc(sd(e))} ${dDate(e).getFullYear()}</div>
+    <div class="ystats">${st(both.length, 'días con foto de los dos')}${st(best, 'racha más larga')}${st(planes, 'planes hechos')}${st(S.movies.filter((x) => x.seen_at && inR(x.seen_at)).length, 'pelis y series')}${st(S.messages.filter((x) => inR(x.created_at)).length, 'mensajes')}${st(S.songs.filter((x) => inR(x.created_at)).length, 'canciones dedicadas')}${st(S.letters.filter((x) => inR(x.created_at)).length, 'cartas')}${st(S.moments.filter((x) => inRd(x.day)).length, 'momentos')}${st(S.places.length, 'sitios')}</div>
+    ${moods ? `<p class="small b" style="margin:12px 0 0;opacity:.9">${moods}</p>` : ''}
+    ${song ? `<p class="small b" style="margin:8px 0 0;opacity:.9">Vuestra canción: «${esc(song.r.title)}»${song.r.artists ? ' · ' + esc(song.r.artists) : ''}</p>` : ''}
+  </section>${pick.length ? `<div class="collage">${pick.map((p) => `<img src="${esc(urls[p.path])}" alt="Foto de ${esc(nameOf(p.user_id))} del ${esc(sd(strDn(p.day)))}" loading="lazy">`).join('')}</div>` : ''}`;
+}
+function anniversaryCheck() {
+  const T = together(); if (!T || T.days <= 0) return false;
+  const a = dDate(T.s0), t = dDate(today());
+  if (a.getMonth() === t.getMonth() && a.getDate() === t.getDate() && LS.get('duo.anniv', 0) !== t.getFullYear()) { LS.set('duo.anniv', t.getFullYear()); openJuntos(true); return true; }
+  return false;
+}
+
+/* ---------- notas escondidas ---------- */
+let notePopup = false;
+function checkNotes() {
+  if (!me || notePopup || !$('#modal').hidden) return;
+  const ts = dayStr(today());
+  const n = S.notes.filter((x) => x.to_id === me.id && x.shown_on && x.shown_on <= ts && !x.seen_at).sort((x, y) => x.shown_on.localeCompare(y.shown_on))[0];
+  if (!n) return;
+  notePopup = true;
+  openModal(`<div class="notepop"><div class="small b" style="letter-spacing:.06em;color:var(--wineInk)">💌 UNA NOTA DE ${esc(nameOf(n.from_id).toUpperCase())}</div><p class="nbody">${esc(n.body)}</p></div><div class="foot"><button class="btn btn-wide" data-close>Guardarla en el corazón</button></div>`);
+  modalCleanup = () => { notePopup = false; n.seen_at = new Date().toISOString(); api.rpc('note_seen', { p_id: n.id }).catch(() => {}); setTimeout(checkNotes, 500); };
+}
+function noteForm() {
+  if (!partner) return;
+  const pend = S.notes.filter((n) => n.from_id === me.id && !n.shown_on);
+  const sched = pend.filter((n) => n.show_on).sort((a, b) => a.show_on.localeCompare(b.show_on)), pool = pend.filter((n) => !n.show_on);
+  const HELP = { tomorrow: `Le saltará mañana al abrir la app, y a las 9 le llegará un aviso.`, pool: `Se guarda en el bote: cada mañana, si no hay ninguna programada, sale una al azar.`, now: `Le llega ahora mismo.` };
+  openModal(`<form id="fN"><h2>Nota para ${esc(partner.name)}</h2>
+    <textarea class="f" id="nB" rows="4" maxlength="500" required placeholder="Algo bonito para que lo lea al abrir la app…"></textarea>
+    <label class="f">¿Cuándo le salta?</label>${optsHtml('nW', [['tomorrow', 'Mañana'], ['pool', 'Al bote'], ['now', 'Ahora']], 'tomorrow')}
+    <p class="small mute" id="nHelp" style="margin:8px 0 0">${HELP.tomorrow}</p>
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Dejar nota</button></div></form>
+    <h3 style="margin:18px 0 4px;font-size:17px">Esperando · ${pend.length}</h3>
+    <p class="small mute" style="margin:0 0 8px">Cada mañana a las 9 le sale una: primero la programada para ese día; si no hay, una al azar del bote.</p>
+    <div class="stack">${[...sched, ...pool].map((n) => `<div class="item"><div class="tx" style="flex:1;min-width:0">${esc(n.body)}<div class="small mute b">${n.show_on ? 'El ' + esc(sd(strDn(n.show_on))) : 'En el bote'}</div></div><button type="button" class="btn2 sq" data-ndel="${esc(n.id)}" aria-label="Borrar esta nota">×</button></div>`).join('') || '<p class="small mute">No hay ninguna esperando.</p>'}</div>`, (m) => {
+    bindOpts(m);
+    $('#nW').addEventListener('click', () => { $('#nHelp').textContent = HELP[optsVal('nW')]; });
+    m.querySelectorAll('[data-ndel]').forEach((b) => { b.onclick = async () => { try { await api.remove('notes', { id: b.dataset.ndel }); S.notes = S.notes.filter((x) => x.id !== b.dataset.ndel); noteForm(); } catch (err) { toast('No se ha podido borrar: ' + err.message); } }; });
+    $('#fN').onsubmit = async (e) => {
+      e.preventDefault(); const body = $('#nB').value.trim().slice(0, 500); if (!body) return;
+      const w = optsVal('nW'), ts = dayStr(today()), o = { to_id: partner.id, body };
+      if (w === 'tomorrow') o.show_on = dayStr(today() + 1);
+      if (w === 'now') { o.show_on = ts; o.shown_on = ts; }
+      try { S.notes.push(await api.insert('notes', o)); closeModal(); toast(w === 'now' ? 'Nota enviada' : w === 'pool' ? 'Nota guardada en el bote' : 'Le saltará mañana'); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+
+/* ---------- cartas con candado ---------- */
+function vLettersCard() {
+  const list = S.letters.filter((l) => l.to_id === me.id && !l.opened_at).sort((a, b) => (a.unlock_at || '9').localeCompare(b.unlock_at || '9'));
+  if (!list.length) return '';
+  return `<section class="card"><h2>Cartas para ti</h2><div class="stack" style="margin-top:10px">${list.map((l) => {
+    const ready = l.unlock_kind === 'moment' || Date.parse(l.unlock_at) <= Date.now();
+    const when = l.unlock_kind === 'moment' ? `Ábrela ${String(l.moment).replace(/^C/, 'c')}` : ready ? 'Ya se puede abrir' : `Se abre el ${sd(dn(l.unlock_at))} · ${inDays(dn(l.unlock_at))}`;
+    return `<div class="letter${ready ? ' ready' : ''}"><span class="seal" aria-hidden="true">${ready && l.unlock_kind === 'date' ? '🔓' : '🔒'}</span><div class="tx"><b>${esc(l.title)}</b><div class="small mute b">De ${esc(nameOf(l.from_id))} · ${esc(when)}</div></div>${ready ? `<button class="btn" style="min-height:40px;padding:0 14px;flex:none" data-act="letterOpen" data-id="${esc(l.id)}">${l.unlock_kind === 'moment' ? 'Es el momento' : 'Abrir'}</button>` : ''}</div>`;
+  }).join('')}</div></section>`;
+}
+function letterView(l, body) {
+  openModal(`<article class="paper"><div class="small b mute">${l.from_id === me.id ? 'Tu carta para ' + esc(nameOf(l.to_id)) : 'De ' + esc(nameOf(l.from_id))} · ${esc(sd(dn(l.created_at)))}</div><h2 style="margin:6px 0 12px">${esc(l.title)}</h2><div class="pbody">${esc(body || '')}</div></article>
+    <p class="small mute b" style="margin:10px 0 0">${l.opened_at ? `Abierta el ${esc(sd(dn(l.opened_at)))}` : l.unlock_kind === 'moment' ? `Sin abrir · ${esc(l.moment)}` : `Sin abrir · se abre el ${esc(sd(dn(l.unlock_at)))}`}</p>
+    <div class="foot">${l.from_id === me.id && !l.opened_at ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button class="btn" data-close>Cerrar</button></div>`,
+  dangerBtn(async () => { await api.remove('letters', { id: l.id }); S.letters = S.letters.filter((x) => x.id !== l.id); render(); toast('Carta borrada'); }));
+}
+async function openLetter(id) {
+  const l = S.letters.find((x) => x.id === id); if (!l) return;
+  const go = async () => { try { const body = await api.rpc('open_letter', { p_id: id }); l.opened_at = l.opened_at || new Date().toISOString(); render(); letterView(l, body); } catch (err) { toast('No se ha podido abrir: ' + err.message); } };
+  if (l.unlock_kind === 'moment' && !l.opened_at) {
+    openModal(`<h2>¿Es el momento?</h2><p>Esta carta es para abrirla <b>${esc(String(l.moment).replace(/^C/, 'c'))}</b>. Solo se abre una vez y ${esc(nameOf(l.from_id))} sabrá que la has abierto.</p><div class="foot"><button class="btn2" data-close>Mejor otro día</button><button class="btn" id="lGo">Abrirla</button></div>`, () => { $('#lGo').onclick = () => { closeModal(); go(); }; });
+  } else go();
+}
+async function readLetter(id) {
+  const l = S.letters.find((x) => x.id === id); if (!l) return;
+  try { const body = l.from_id === me.id ? await api.letterBody(id) : await api.rpc('open_letter', { p_id: id }); letterView(l, body); } catch (err) { toast('No se ha podido abrir: ' + err.message); }
+}
+function nextOcc(c) {
+  const d = strDn(c.date); if (!c.yearly) return d;
+  const t = dDate(today()), o = dDate(d);
+  let n = dn(new Date(t.getFullYear(), o.getMonth(), o.getDate(), 12));
+  if (n < today()) n = dn(new Date(t.getFullYear() + 1, o.getMonth(), o.getDate(), 12));
+  return n;
+}
+function letterForm() {
+  if (!partner) return;
+  const quick = S.countdowns.map((c) => ({ c, n: nextOcc(c) })).filter((x) => x.n > today()).sort((a, b) => a.n - b.n).slice(0, 4);
+  const MOM = ['Cuando estés triste', 'Cuando me eches de menos', 'Cuando no puedas dormir', 'Cuando estemos enfadados', 'Cuando necesites ánimo'];
+  openModal(`<form id="fL"><h2>Carta para ${esc(partner.name)}</h2>
+    <label class="f" for="lT">Título</label><input class="f" id="lT" maxlength="80" required placeholder="Para tu cumple, para un día gris…">
+    <label class="f" for="lB">Carta</label><textarea class="f" id="lB" rows="8" maxlength="8000" required></textarea>
+    <label class="f">¿Cuándo la puede abrir?</label>${optsHtml('lK', [['date', 'En una fecha'], ['moment', 'En un momento']], 'date')}
+    <div id="lDate" style="margin-top:8px"><input class="f" type="date" id="lD" min="${dayStr(today() + 1)}" value="${dayStr(today() + 1)}" style="margin:0">${quick.length ? `<div class="chips">${quick.map(({ c, n }) => `<button type="button" class="chip" data-d="${dayStr(n)}">${esc(c.icon || '📅')} ${esc(c.title)}</button>`).join('')}</div>` : ''}</div>
+    <div id="lMom" hidden style="margin-top:8px"><div class="chips" style="margin-top:0">${MOM.map((x) => `<button type="button" class="chip" data-m="${esc(x)}">${esc(x)}</button>`).join('')}</div><input class="f" id="lM" maxlength="80" placeholder="O escribe otro: Cuando…"></div>
+    <p class="small mute" style="margin:10px 0 0">${esc(partner.name)} verá que tiene una carta y cuándo podrá abrirla, pero no lo que pone. Te avisaremos cuando la abra.</p>
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Cerrar con candado</button></div></form>`, (m) => {
+    bindOpts(m);
+    $('#lK').addEventListener('click', () => { const k = optsVal('lK'); $('#lDate').hidden = k !== 'date'; $('#lMom').hidden = k !== 'moment'; });
+    m.querySelectorAll('[data-d]').forEach((b) => { b.onclick = () => { $('#lD').value = b.dataset.d; m.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }; });
+    m.querySelectorAll('[data-m]').forEach((b) => { b.onclick = () => { $('#lM').value = b.dataset.m; m.querySelectorAll('[data-m]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }; });
+    $('#fL').onsubmit = async (e) => {
+      e.preventDefault(); const b = e.submitter;
+      const kind = optsVal('lK'), title = $('#lT').value.trim().slice(0, 80), body = $('#lB').value.trim().slice(0, 8000);
+      if (!title || !body) return;
+      let unlock = null, moment = null;
+      if (kind === 'date') { const v = $('#lD').value; if (!v || strDn(v) <= today()) return toast('Elige una fecha a partir de mañana'); unlock = localMidnightIso(v); }
+      else { moment = $('#lM').value.trim().slice(0, 80); if (!moment) return toast('Elige o escribe el momento'); moment = moment[0].toUpperCase() + moment.slice(1); }
+      b.disabled = true;
+      try { await api.rpc('create_letter', { p_to: partner.id, p_title: title, p_body: body, p_kind: kind, p_unlock_at: unlock, p_moment: moment }); S.letters = await api.loadTable('letters'); closeModal(); render(); toast('Carta cerrada con candado y enviada'); }
+      catch (err) { b.disabled = false; toast('No se ha podido enviar: ' + err.message); }
+    };
+  });
+}
+
+/* ---------- canciones dedicadas ---------- */
+const trackInner = (t, extra = '', size = 44) => `${cover(t.image, size)}<span class="tx"><b>${esc(t.title || 'Canción')}</b><span class="small mute">${esc(t.artists || '')}</span>${extra}</span>`;
+function songForm() {
+  if (!partner) return;
+  const connected = spOf(me.id)?.connected;
+  const seen = new Set(), recent = [];
+  const cur = spOf(me.id); if (cur && cur.title && cur.track_id) { seen.add(cur.track_id); recent.push(cur); }
+  for (const r of S.spotify_history) { if (r.user_id !== me.id || seen.has(r.track_id || r.title)) continue; seen.add(r.track_id || r.title); recent.push(r); if (recent.length >= 6) break; }
+  let results = recent.map((r) => ({ track_id: r.track_id, title: r.title, artists: r.artists, image: r.image, url: r.url })), sel = null;
+  const list = (label) => `${results.length && label ? `<div class="small b mute">${label}</div>` : ''}${results.map((t, i) => `<button type="button" class="pick trk" data-i="${i}" aria-pressed="false">${trackInner(t)}</button>`).join('')}`;
+  openModal(`<h2>Canción para ${esc(partner.name)}</h2>
+    ${connected ? `<form id="sQ" class="row" style="flex-wrap:nowrap"><input class="f" id="sq" placeholder="Busca una canción o artista" style="flex:1;margin:0" enterkeyhint="search"><button class="btn2">Buscar</button></form>` : `<p class="small mute" style="margin:0">Conecta tu Spotify en Ajustes para buscar canciones. Mientras tanto, puedes pegar un enlace.</p>`}
+    <div id="sRes" class="stack" style="margin-top:10px">${list('Lo último que has escuchado')}</div>
+    <label class="f" for="sL">O pega un enlace de Spotify</label><input class="f" id="sL" inputmode="url" placeholder="https://open.spotify.com/track/…">
+    <label class="f" for="sN">Un mensaje (opcional)</label><input class="f" id="sN" maxlength="200" placeholder="Me he acordado de ti…">
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button type="button" class="btn" id="sGo">Dedicar</button></div>`, (m) => {
+    const bindPicks = () => m.querySelectorAll('.pick').forEach((b) => { b.onclick = () => { sel = results[Number(b.dataset.i)]; m.querySelectorAll('.pick').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); $('#sL').value = ''; }; });
+    bindPicks();
+    const q = $('#sQ'); if (q) q.onsubmit = async (e) => { e.preventDefault(); const v = $('#sq').value.trim(); if (!v) return; $('#sRes').innerHTML = '<p class="small mute">Buscando…</p>'; try { const r = await api.spotify('search', { q: v }); results = r.tracks || []; sel = null; $('#sRes').innerHTML = results.length ? list('') : '<p class="small mute">No he encontrado nada.</p>'; bindPicks(); } catch (err) { $('#sRes').innerHTML = `<p class="small mute">${esc(err.message)}</p>`; } };
+    $('#sGo').onclick = async (e) => {
+      const b = e.currentTarget, link = $('#sL').value.trim(), note = $('#sN').value.trim().slice(0, 200) || null;
+      if (!sel && !link) return toast('Elige una canción o pega un enlace');
+      b.disabled = true; b.textContent = 'Enviando…';
+      try {
+        const r = await api.spotify('dedicate', link && !sel ? { link, note } : { track: sel, note });
+        S.songs = await api.loadTable('songs'); closeModal(); render();
+        const lists = Object.values(r.lists || {});
+        toast(lists.includes('ok') ? 'Canción dedicada y añadida a vuestra lista' : 'Canción dedicada');
+      } catch (err) { b.disabled = false; b.textContent = 'Dedicar'; toast('No se ha podido dedicar: ' + err.message); }
+    };
+  });
+}
+async function openPlaylistPicker() {
+  openModal('<h2>Lista de «nuestras canciones»</h2><p class="small mute">Cargando tus listas…</p>');
+  try {
+    const r = await api.spotify('playlists'), cur = spOf(me.id)?.playlist_id;
+    openModal(`<h2>Lista de «nuestras canciones»</h2><p class="small mute" style="margin-top:0">Cada canción que os dediquéis se añadirá sola a esta lista de tu Spotify. Si no tienes una, créala en Spotify y vuelve aquí.</p>
+      <div class="stack">${(r.playlists || []).map((p, i) => `<button type="button" class="pick trk" data-i="${i}" aria-pressed="${p.id === cur}">${cover(p.image, 44)}<span class="tx"><b>${esc(p.name)}</b></span></button>`).join('') || '<p class="small mute">No tienes listas propias en Spotify.</p>'}</div>
+      <div class="foot">${cur ? '<button type="button" class="btn2" id="plNone">No usar ninguna</button>' : ''}<button class="btn2" data-close>Cerrar</button></div>`, (m) => {
+      const set = async (p) => { try { await api.spotify('set_playlist', p ? { id: p.id, name: p.name } : { id: null }); S.spotify_status = await api.loadTable('spotify_status'); closeModal(); openSettings(); toast(p ? `Las canciones irán a «${p.name}»` : 'Ya no se añadirán a ninguna lista'); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
+      m.querySelectorAll('.pick').forEach((b) => { b.onclick = () => set(r.playlists[Number(b.dataset.i)]); });
+      const n = $('#plNone'); if (n) n.onclick = () => set(null);
+    });
+  } catch (err) { closeModal(); toast('No he podido leer tus listas: ' + err.message); }
+}
+function songsList(limit = 50) {
+  const list = S.songs.slice().sort((a, b) => b.created_at.localeCompare(a.created_at)).slice(0, limit);
+  return list.length ? list.map((s) => trackRow(s, `<div class="small b" style="color:${colorOf(s.from_id)}">${s.from_id === me.id ? 'Tú a ' + esc(nameOf(partner?.id)) : esc(nameOf(s.from_id)) + ' para ti'} · ${esc(sd(dn(s.created_at)))}</div>${s.note ? `<div class="small mute">«${esc(s.note)}»</div>` : ''}`, 48)).join('') : '<p class="small mute" style="margin:0">Aún no os habéis dedicado ninguna. Hazlo desde «Para ' + esc(partner ? partner.name : 'tu pareja') + '» en Hoy.</p>';
+}
+
+/* ---------- para el otro + buzón ---------- */
+function vParaCard() {
+  if (!partner) return '';
+  const lastPoke = S.pokes.find((p) => p.from_id !== me.id);
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Para ${esc(partner.name)}</h2><button class="lnk" data-act="buzon">Buzón</button></div>
+    <p class="small mute" style="margin:4px 0 10px">${lastPoke ? `${esc(nameOf(lastPoke.from_id))} te mandó un toque ${esc(ago(lastPoke.at))}` : 'Un detalle, cuando quieras.'}</p>
+    <div class="acts4"><button data-act="poke"><span aria-hidden="true">👋</span>Toque</button><button data-act="letterNew"><span aria-hidden="true">✉️</span>Carta</button><button data-act="noteNew"><span aria-hidden="true">💌</span>Nota</button><button data-act="songNew"><span aria-hidden="true">🎵</span>Canción</button></div></section>`;
+}
+function openBuzon(tab = 'cartas') {
+  const seg = `<div class="seg" role="group" aria-label="Buzón">${[['cartas', 'Cartas'], ['notas', 'Notas'], ['canciones', 'Canciones']].map(([k, l]) => `<button type="button" data-bz="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>`;
+  let body = '';
+  if (tab === 'cartas') {
+    const rec = S.letters.filter((l) => l.to_id === me.id && l.opened_at).sort((a, b) => b.opened_at.localeCompare(a.opened_at));
+    const sent = S.letters.filter((l) => l.from_id === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+    const row = (l, sub) => `<button class="item" style="width:100%;text-align:left;font:inherit;color:inherit" data-act="letterRead" data-id="${esc(l.id)}"><span class="seal" aria-hidden="true">${l.opened_at ? '💌' : '🔒'}</span><div class="tx" style="flex:1;min-width:0"><b>${esc(l.title)}</b><div class="small mute b">${esc(sub)}</div></div></button>`;
+    body = `<h3 class="bzh">Recibidas</h3><div class="stack">${rec.map((l) => row(l, `De ${nameOf(l.from_id)} · abierta el ${sd(dn(l.opened_at))}`)).join('') || '<p class="small mute">Las cartas que abras se quedan aquí para releerlas.</p>'}</div>
+      <h3 class="bzh">Enviadas</h3><div class="stack">${sent.map((l) => row(l, l.opened_at ? `Abierta el ${sd(dn(l.opened_at))}` : l.unlock_kind === 'moment' ? `Sin abrir · ${l.moment}` : `Sin abrir · se abre el ${sd(dn(l.unlock_at))}`)).join('') || '<p class="small mute">Aún no has escrito ninguna.</p>'}</div>`;
+  } else if (tab === 'notas') {
+    const ts = dayStr(today());
+    const rec = S.notes.filter((n) => n.to_id === me.id && n.shown_on && n.shown_on <= ts).sort((a, b) => b.shown_on.localeCompare(a.shown_on));
+    const sent = S.notes.filter((n) => n.from_id === me.id && n.shown_on).sort((a, b) => b.shown_on.localeCompare(a.shown_on));
+    const row = (n, sub) => `<div class="item"><div class="tx" style="flex:1;min-width:0">${esc(n.body)}<div class="small mute b">${esc(sub)}</div></div></div>`;
+    body = `<h3 class="bzh">Recibidas</h3><div class="stack">${rec.map((n) => row(n, `De ${nameOf(n.from_id)} · ${sd(strDn(n.shown_on))}`)).join('') || '<p class="small mute">Aquí se guardan las notas que te dejan.</p>'}</div>
+      <h3 class="bzh">Entregadas</h3><div class="stack">${sent.map((n) => row(n, `${sd(strDn(n.shown_on))} · ${n.seen_at ? 'leída' : 'sin leer'}`)).join('') || '<p class="small mute">Ninguna todavía.</p>'}</div>
+      <button class="btn2 btn-wide" style="margin-top:12px" data-act="noteNew">Ver las que esperan / dejar otra</button>`;
+  } else body = `<div class="stack" style="margin-top:6px">${songsList(200)}</div>`;
+  openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Buzón</h2><button class="btn2 sq" data-close aria-label="Cerrar">×</button></div><div style="margin-top:12px">${seg}</div>${body}`, (m) => {
+    m.querySelectorAll('[data-bz]').forEach((b) => { b.onclick = () => openBuzon(b.dataset.bz); });
+  });
+}
+
+/* ---------- cuenta atrás ---------- */
+const CD_ICONS = ['💞', '🎂', '✈️', '🏠', '🎉', '🎄', '🎁', '🎓', '🏖️', '🎟️', '🍽️', '📅'];
+function vCountdowns() {
+  const list = S.countdowns.map((c) => ({ c, n: nextOcc(c) })).filter((x) => x.n >= today() - 2).sort((a, b) => a.n - b.n);
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Cuenta atrás</h2><button class="lnk" data-act="cdNew">Añadir</button></div>
+    <div class="hscroll" data-key="cd">${list.map(({ c, n }) => { const k = n - today(); return `<button class="cdc${k <= 0 ? ' now' : ''}" data-act="cdEdit" data-id="${esc(c.id)}"><span class="ic" aria-hidden="true">${esc(c.icon || '📅')}</span><span class="num">${k === 0 ? '¡Hoy!' : k === 1 ? 'Mañana' : k < 0 ? 'Pasó' : k}</span>${k > 1 ? '<span class="u">días</span>' : ''}<span class="t">${esc(c.title)}</span><span class="d">${esc(sd(n))}</span></button>`; }).join('')}<button class="cdc add" data-act="cdNew"><span class="ic" aria-hidden="true">＋</span><span class="t">Añadir</span><span class="d">viaje, cumple…</span></button></div></section>`;
+}
+function cdForm(c) {
+  openModal(`<form id="fCd"><h2>${c ? 'Editar' : 'Nueva cuenta atrás'}</h2>
+    <label class="f" for="cdT">¿Qué?</label><input class="f" id="cdT" maxlength="60" required value="${esc(c?.title || '')}" placeholder="Viaje a Lisboa, la próxima vez que nos vemos…">
+    <label class="f">Icono</label><div class="chips" id="cdI" style="margin-top:0">${CD_ICONS.map((i) => `<button type="button" class="chip emo" data-i="${i}" aria-pressed="${(c?.icon || '📅') === i}">${i}</button>`).join('')}</div>
+    <label class="f" for="cdD">Fecha</label><input class="f" id="cdD" type="date" required value="${esc(c?.date || dayStr(today() + 7))}">
+    <label class="f">¿Se repite?</label>${optsHtml('cdY', [['0', 'Solo una vez'], ['1', 'Cada año']], c?.yearly ? '1' : '0')}
+    <div class="foot">${c ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    bindOpts(m);
+    let icon = c?.icon || '📅';
+    m.querySelectorAll('#cdI [data-i]').forEach((b) => { b.onclick = () => { icon = b.dataset.i; m.querySelectorAll('#cdI [data-i]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }; });
+    dangerBtn(async () => { await api.remove('countdowns', { id: c.id }); S.countdowns = S.countdowns.filter((x) => x.id !== c.id); render(); toast('Borrada'); })(m);
+    $('#fCd').onsubmit = async (e) => {
+      e.preventDefault(); const o = { title: $('#cdT').value.trim().slice(0, 60), date: $('#cdD').value, yearly: optsVal('cdY') === '1', icon };
+      if (!o.title || !o.date) return;
+      try { if (c) { await api.update('countdowns', { id: c.id }, o); Object.assign(c, o); } else S.countdowns.push(await api.insert('countdowns', o)); closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+
+/* ---------- nuestra historia ---------- */
+function vHistoria() {
+  const list = S.moments.slice().sort((a, b) => a.day.localeCompare(b.day));
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Nuestra historia</h2><button class="lnk" data-act="moNew">Añadir</button></div>
+    <div class="hscroll tl" data-key="tl" data-end="1">${list.map((x) => `<button class="mom" data-act="moView" data-id="${esc(x.id)}">${x.photo_path && urls[x.photo_path] ? `<img src="${esc(urls[x.photo_path])}" alt="" loading="lazy">` : '<span class="ph0" aria-hidden="true">💞</span>'}<span class="dt">${esc(shortDate(x.day))}</span><b>${esc(x.title)}</b></button>`).join('')}<button class="mom add" data-act="moNew"><span class="ph0" aria-hidden="true">＋</span><span class="dt">&nbsp;</span><b>Añadir momento</b></button></div></section>`;
+}
+function moView(id) {
+  const x = S.moments.find((m) => m.id === id); if (!x) return;
+  const pl = x.place_id && S.places.find((p) => p.id === x.place_id);
+  openModal(`${x.photo_path && urls[x.photo_path] ? `<img src="${esc(urls[x.photo_path])}" alt="${esc(x.title)}" style="display:block;width:100%;max-height:55dvh;object-fit:cover;border-radius:16px;margin-bottom:12px">` : ''}
+    <div class="small b mute">${esc(fullDate(strDn(x.day)).toUpperCase())} · ${esc(ago(dDate(strDn(x.day))))}</div><h2 style="margin:4px 0 8px">${esc(x.title)}</h2>
+    ${x.note ? `<p style="white-space:pre-wrap;margin:0 0 8px">${esc(x.note)}</p>` : ''}${pl ? `<button class="lnk" data-act="mapOpen" data-id="${esc(pl.id)}">📍 ${esc(pl.name)}</button>` : ''}
+    <div class="foot"><button class="btn2" data-act="moEdit" data-id="${esc(x.id)}">Editar</button><button class="btn" data-close>Cerrar</button></div>`);
+}
+function moForm(x) {
+  openModal(`<form id="fMm"><h2>${x ? 'Editar momento' : 'Nuevo momento'}</h2>
+    <label class="f" for="mmT">¿Qué pasó?</label><input class="f" id="mmT" maxlength="80" required value="${esc(x?.title || '')}" placeholder="Primera cita, primer viaje, cuando nos dijimos te quiero…">
+    <label class="f" for="mmD">Fecha</label><input class="f" id="mmD" type="date" required value="${esc(x?.day || dayStr(today()))}">
+    <label class="f" for="mmF">Foto${x?.photo_path ? ' (déjalo vacío para no cambiarla)' : ' (opcional)'}</label><input class="f" id="mmF" type="file" accept="image/*">
+    ${x?.photo_path ? '<label class="row small b" style="gap:8px;margin-top:6px"><input type="checkbox" id="mmX"> Quitar la foto</label>' : ''}
+    <label class="f" for="mmN">Recuerdo (opcional)</label><textarea class="f" id="mmN" rows="3" maxlength="600">${esc(x?.note || '')}</textarea>
+    <label class="f" for="mmP">Sitio (opcional)</label><select class="f" id="mmP"><option value="">Ninguno</option>${S.places.slice().sort((a, b) => a.name.localeCompare(b.name)).map((p) => `<option value="${esc(p.id)}" ${x?.place_id === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+    <p class="small mute" style="margin:6px 0 0">Los sitios se añaden desde el mapa de «Nuestros sitios».</p>
+    <div class="foot">${x ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    dangerBtn(async () => { await api.remove('moments', { id: x.id }); if (x.photo_path) api.removeFile(x.photo_path).catch(() => {}); S.moments = S.moments.filter((y) => y.id !== x.id); render(); toast('Momento borrado'); })(m);
+    $('#fMm').onsubmit = async (e) => {
+      e.preventDefault(); const b = e.submitter; b.disabled = true; b.textContent = 'Guardando…';
+      try {
+        const o = { title: $('#mmT').value.trim().slice(0, 80), day: $('#mmD').value, note: $('#mmN').value.trim().slice(0, 600) || null, place_id: $('#mmP').value || null };
+        const file = $('#mmF').files[0], old = x?.photo_path;
+        if (file) { const blob = await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82); o.photo_path = await api.upload(`moments/${rnd()}.jpg`, blob); }
+        else if ($('#mmX')?.checked) o.photo_path = null;
+        if (x) { await api.update('moments', { id: x.id }, o); if (old && o.photo_path !== undefined && o.photo_path !== old) api.removeFile(old).catch(() => {}); Object.assign(x, o); }
+        else S.moments.push(await api.insert('moments', o));
+        await loadUrls(); closeModal(); render();
+      } catch (err) { b.disabled = false; b.textContent = 'Guardar'; toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+
+/* ---------- nuestros sitios (mapa) ---------- */
+let LF = null;
+function leaflet() {
+  if (LF) return LF;
+  LF = new Promise((res, rej) => {
+    const l = document.createElement('link'); l.rel = 'stylesheet'; l.href = 'js/vendor/leaflet/leaflet.css'; document.head.appendChild(l);
+    const s = document.createElement('script'); s.src = 'js/vendor/leaflet/leaflet.js'; s.onload = () => res(window.L); s.onerror = () => { LF = null; rej(new Error('No se ha podido cargar el mapa')); }; document.head.appendChild(s);
+  });
+  return LF;
+}
+const TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+const TILE_OPTS = { subdomains: 'abcd', maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' };
+const pinIcon = (L) => L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [26, 30], iconAnchor: [13, 28], popupAnchor: [0, -26] });
+const HOME = [42.3439, -3.6969];
+function vSitios() {
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Nuestros sitios</h2><span class="small mute b">${plural(S.places.length, 'sitio', 'sitios')}</span></div>
+    <div class="mapmini" data-act="mapOpen" role="button" tabindex="0" aria-label="Abrir el mapa de vuestros sitios"><div id="miniMapSlot"></div><span class="mapcta">${S.places.length ? 'Abrir el mapa' : 'Añadir el primer sitio'}</span></div></section>`;
+}
+let mini = null, miniBusy = false;
+const placesSig = () => JSON.stringify(S.places.map((p) => [p.id, p.lat, p.lng]));
+function drawMini() {
+  const L = window.L; mini.layer.clearLayers();
+  const pts = S.places.map((p) => [p.lat, p.lng]);
+  for (const p of pts) L.marker(p, { icon: pinIcon(L), interactive: false, keyboard: false }).addTo(mini.layer);
+  if (pts.length > 1) mini.map.fitBounds(pts, { padding: [26, 26], maxZoom: 12 }); else mini.map.setView(pts[0] || HOME, pts.length ? 12 : 5);
+  mini.sig = placesSig();
+}
+async function mountMiniMap() {
+  const slot = $('#miniMapSlot'); if (!slot) return;
+  if (mini) { slot.appendChild(mini.el); mini.map.invalidateSize(); if (mini.sig !== placesSig()) drawMini(); return; }
+  if (miniBusy) return; miniBusy = true;
+  try {
+    const L = await leaflet(); const s2 = $('#miniMapSlot'); if (!s2) return;
+    const el = document.createElement('div'); el.className = 'minimap'; s2.appendChild(el);
+    const map = L.map(el, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false });
+    map.attributionControl.setPrefix(false);
+    L.tileLayer(TILES, TILE_OPTS).addTo(map);
+    mini = { el, map, layer: L.layerGroup().addTo(map), sig: '' }; drawMini();
+  } catch {} finally { miniBusy = false; }
+}
+async function openMap(focusId) {
+  openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Nuestros sitios</h2><button class="btn2 sq" data-close aria-label="Cerrar">×</button></div>
+    <form id="mS" data-nofocus class="row" style="flex-wrap:nowrap;margin:10px 0 6px"><input class="f" id="mq" placeholder="Buscar: Catedral de Burgos, Lisboa…" style="flex:1;margin:0" enterkeyhint="search"><button class="btn2">Buscar</button></form>
+    <div id="mRes" class="stack"></div>
+    <div id="bigMap" class="bigmap"></div>
+    <div class="row" style="justify-content:space-between;margin-top:8px"><span class="small mute b">Toca el mapa para añadir un sitio</span><button class="btn2" type="button" id="mGeo">📍 Estoy aquí</button></div>
+    <div class="stack" id="mList" style="margin-top:12px">${S.places.slice().sort((a, b) => (b.day || '').localeCompare(a.day || '')).map((p) => `<div class="item"><button class="tx" style="flex:1;min-width:0;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:0" data-fly="${esc(p.id)}"><b>📍 ${esc(p.name)}</b><div class="small mute b">${p.day ? esc(shortDate(p.day)) : 'Sin fecha'}${p.note ? ' · ' + esc(p.note) : ''}</div></button><button class="btn2 sq" data-act="placeEdit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">✎</button></div>`).join('')}</div>`, async (m) => {
+    let L; try { L = await leaflet(); } catch (err) { $('#bigMap').innerHTML = `<p class="small mute" style="padding:12px">${esc(err.message)}</p>`; return; }
+    if (!$('#bigMap')) return;
+    const map = L.map('bigMap', { zoomControl: true }); map.attributionControl.setPrefix(false);
+    L.tileLayer(TILES, TILE_OPTS).addTo(map);
+    const mk = {};
+    for (const p of S.places) mk[p.id] = L.marker([p.lat, p.lng], { icon: pinIcon(L), title: p.name }).addTo(map)
+      .bindPopup(`<b>${esc(p.name)}</b>${p.day ? `<br><span class="small">${esc(shortDate(p.day))}</span>` : ''}${p.note ? `<br><span class="small">${esc(p.note)}</span>` : ''}<br><button class="lnk small" data-act="placeEdit" data-id="${esc(p.id)}">Editar</button>`);
+    const pts = S.places.map((p) => [p.lat, p.lng]);
+    const f = focusId && S.places.find((p) => p.id === focusId);
+    if (f) { map.setView([f.lat, f.lng], 14); mk[f.id].openPopup(); } else if (pts.length > 1) map.fitBounds(pts, { padding: [30, 30], maxZoom: 13 }); else map.setView(pts[0] || HOME, pts.length ? 13 : 6);
+    setTimeout(() => map.invalidateSize(), 60);
+    map.on('click', (e) => placeForm({ lat: e.latlng.lat, lng: e.latlng.lng }));
+    m.querySelectorAll('[data-fly]').forEach((b) => { b.onclick = () => { const p = S.places.find((x) => x.id === b.dataset.fly); if (!p) return; map.setView([p.lat, p.lng], 14); mk[p.id].openPopup(); $('#bigMap').scrollIntoView({ block: 'center', behavior: 'smooth' }); }; });
+    $('#mS').onsubmit = async (e) => {
+      e.preventDefault(); const q = $('#mq').value.trim(); if (!q) return;
+      $('#mRes').innerHTML = '<p class="small mute">Buscando…</p>';
+      try {
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=es&q=${encodeURIComponent(q)}`).then((x) => x.json());
+        $('#mRes').innerHTML = r.length ? r.map((x, i) => `<button type="button" class="item" style="width:100%;text-align:left;font:inherit;color:inherit" data-r="${i}"><div class="tx"><b>${esc(x.name || x.display_name.split(',')[0])}</b><div class="small mute">${esc(x.display_name)}</div></div></button>`).join('') : '<p class="small mute">No he encontrado ese sitio.</p>';
+        $('#mRes').querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { const x = r[Number(b.dataset.r)]; placeForm({ name: (x.name || x.display_name.split(',')[0]).slice(0, 80), lat: Number(x.lat), lng: Number(x.lon) }); }; });
+      } catch { $('#mRes').innerHTML = '<p class="small mute">No se ha podido buscar ahora mismo.</p>'; }
+    };
+    $('#mGeo').onclick = () => {
+      if (!navigator.geolocation) return toast('Este dispositivo no da la ubicación');
+      navigator.geolocation.getCurrentPosition((pos) => placeForm({ lat: pos.coords.latitude, lng: pos.coords.longitude }), () => toast('No se ha podido saber dónde estás'), { enableHighAccuracy: true, timeout: 10000 });
+    };
+  });
+}
+function placeForm(p) {
+  const x = p.id ? p : null;
+  openModal(`<form id="fP"><h2>${x ? 'Editar sitio' : 'Nuevo sitio'}</h2>
+    <label class="f" for="pN">Nombre</label><input class="f" id="pN" maxlength="80" required value="${esc(p.name || '')}" placeholder="Buscando el nombre…">
+    <label class="f" for="pD">¿Cuándo fuisteis? (opcional)</label><input class="f" id="pD" type="date" value="${esc(p.day || dayStr(today()))}">
+    <label class="f" for="pNo">Nota (opcional)</label><input class="f" id="pNo" maxlength="300" value="${esc(p.note || '')}" placeholder="Donde nos dimos el primer beso…">
+    <p class="small mute" style="margin:8px 0 0">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</p>
+    <div class="foot">${x ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" id="pBack">Volver al mapa</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    $('#pBack').onclick = () => openMap(x?.id);
+    if (!p.name) fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=es&lat=${p.lat}&lon=${p.lng}`).then((r) => r.json()).then((j) => { const i = $('#pN'); if (i && !i.value) i.value = String(j.name || j.address?.road || j.address?.village || j.address?.town || j.address?.city || '').slice(0, 80); if (i) i.placeholder = 'Ponle nombre'; }).catch(() => { const i = $('#pN'); if (i) i.placeholder = 'Ponle nombre'; });
+    dangerBtn(async () => { await api.remove('places', { id: x.id }); S.places = S.places.filter((y) => y.id !== x.id); render(); toast('Sitio borrado'); openMap(); })(m);
+    $('#fP').onsubmit = async (e) => {
+      e.preventDefault(); const o = { name: $('#pN').value.trim().slice(0, 80), day: $('#pD').value || null, note: $('#pNo').value.trim().slice(0, 300) || null, lat: p.lat, lng: p.lng };
+      if (!o.name) return;
+      try { let id = x?.id; if (x) { await api.update('places', { id: x.id }, o); Object.assign(x, o); } else { const row = await api.insert('places', o); S.places.push(row); id = row.id; } render(); openMap(id); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
 }
 
 /* ================= CHAT ================= */
@@ -691,6 +1162,7 @@ document.addEventListener('click', async (e) => {
   if (el.tagName === 'A' && a !== 'goCosas' && a !== 'goMusica') e.preventDefault();
   try { await act(id, v, el, e); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
 });
+document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-act]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', async (e) => {
   const inp = e.target.closest('[data-upload]'); if (!inp || !inp.files || !inp.files[0]) return;
   if (inp.dataset.upload === 'daily') { const f = inp.files[0]; inp.value = ''; await openFilterEditor(f); }
@@ -721,6 +1193,24 @@ const ACTIONS = {
   install: async () => { if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; render(); } },
   goCosas: () => { ui.planes = 'cosas'; },
   goMusica: () => { ui.rec = 'mus'; spRefresh(); },
+  mood: (_, v) => setMood(v),
+  moodNote: () => moodNoteForm(),
+  moodCal: () => openMoodCal(0),
+  juntos: () => openJuntos(),
+  letterNew: () => letterForm(),
+  letterOpen: (id) => openLetter(id),
+  letterRead: (id) => readLetter(id),
+  noteNew: () => noteForm(),
+  songNew: () => songForm(),
+  buzon: () => openBuzon(),
+  cdNew: () => cdForm(null),
+  cdEdit: (id) => cdForm(S.countdowns.find((c) => c.id === id)),
+  moNew: () => moForm(null),
+  moView: (id) => moView(id),
+  moEdit: (id) => moForm(S.moments.find((m) => m.id === id)),
+  mapOpen: (id) => openMap(id),
+  placeEdit: (id) => { const p = S.places.find((x) => x.id === id); if (p) placeForm(p); },
+  plPick: () => openPlaylistPicker(),
   poke: async (_, __, el) => { el.disabled = true; await api.insert('pokes', {}); toast(`Toque enviado a ${partner.name}`); setTimeout(() => { el.disabled = false; }, 4000); },
   planesTab: (_, v) => { ui.planes = v; render(); },
   rfilter: (_, v) => { ui.rutFilter = v; render(); },
@@ -901,7 +1391,7 @@ async function uploadDaily(file, ready = false) {
 /* ================= formularios ================= */
 function openModal(html, onOpen) {
   const m = $('#modal'); m.innerHTML = `<div class="sheet" role="dialog" aria-modal="true">${html}</div>`; m.hidden = false;
-  const f = m.querySelector('input:not([type=file]),textarea'); if (f) setTimeout(() => f.focus(), 30);
+  const f = !html.includes('data-nofocus') && m.querySelector('input:not([type=file]),textarea'); if (f) setTimeout(() => f.focus(), 30);
   onOpen && onOpen(m);
 }
 let modalCleanup = null;
@@ -1005,6 +1495,7 @@ function openSettings() {
     ${LS.get('duo.bg', null) ? `<label class="f" for="bgOp">Intensidad del fondo</label><input id="bgOp" type="range" min="0.1" max="0.9" step="0.05" value="${LS.get('duo.bgop', 0.35)}" style="width:100%">` : ''}
     <h2 style="font-size:18px;margin-top:18px">Spotify</h2>
     <div class="row">${spOf(me.id)?.connected ? '<span class="b" style="color:var(--ok)">Conectado</span><button type="button" class="btn2" data-act="spOff">Desconectar</button>' : '<span class="mute b">Sin conectar</span><button type="button" class="btn" data-act="spConnect">Conectar mi Spotify</button>'}</div>
+    ${spOf(me.id)?.connected ? `<div class="row" style="margin-top:10px;justify-content:space-between;flex-wrap:nowrap"><span class="small b">Canciones dedicadas a: <span class="mute">${esc(spOf(me.id)?.playlist_name || 'ninguna lista')}</span></span><button type="button" class="btn2" data-act="plPick">Elegir lista</button></div>` : ''}
     <label class="row b" style="margin-top:12px;gap:10px;cursor:pointer;flex-wrap:nowrap"><input type="checkbox" id="sMus" ${me.music_alerts !== false ? 'checked' : ''} style="width:22px;height:22px;flex:none;accent-color:var(--wine)"><span>Avisarme cuando ${esc(partner ? partner.name : 'mi pareja')} ponga música</span></label>
     <p class="small mute" style="margin:4px 0 0">Como mucho un aviso por hora, solo cuando empieza a escuchar tras un rato sin música.</p>
     <h2 style="font-size:18px;margin-top:18px">Avisos</h2>

@@ -41,6 +41,9 @@ function win(r: Routine, d: number, o = 0) {
   const k = Math.floor((d - a) / n) + o; return { s: a + k * n, e: a + (k + 1) * n };
 }
 
+const MOODS: Record<string, string> = { genial: "😄 genial", bien: "🙂 bien", normal: "😐 normal", cansado: "😴 cansad@", regular: "😕 regular", mal: "😢 mal" };
+const fmtDate = (s: string) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return `${d} de ${["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"][m - 1]}`; };
+
 /* ---------- envío ---------- */
 type Msg = { to: string[]; title: string; body: string; tag: string; url?: string };
 async function send(msgs: Msg[]) {
@@ -110,6 +113,18 @@ Deno.serve(async (req) => {
     } else if (body.type === "wish") {
       msgs.push({ to: others(rec.owner), title: "Lo que quiero", tag: "wish", url: APP_URL + "#quiero",
         body: `${name(rec.owner)} ha añadido algo a su lista: ${String(rec.title || "").slice(0, 60)}` });
+    } else if (body.type === "mood") {
+      const m = MOODS[rec.mood] || rec.mood;
+      msgs.push({ to: others(rec.user_id), title: "Cómo está hoy", tag: "mood-" + rec.user_id, url: APP_URL + "#hoy",
+        body: `${name(rec.user_id)} está ${m.replace("@", /[aа]$/i.test(name(rec.user_id)) ? "a" : "o")} hoy${rec.note ? ": " + String(rec.note).slice(0, 80) : ""}` });
+    } else if (body.type === "letter") {
+      msgs.push({ to: [rec.to_id], title: "Una carta con candado", tag: "letter-" + rec.id, url: APP_URL + "#hoy",
+        body: `${name(rec.from_id)} te ha escrito «${rec.title}». Se abre ${rec.unlock_kind === "date" ? "el " + fmtDate(madridDate(rec.unlock_at)) : String(rec.moment || "").toLowerCase()}` });
+    } else if (body.type === "letter_opened") {
+      msgs.push({ to: [rec.from_id], title: "Carta abierta", tag: "letter-open-" + rec.id, url: APP_URL + "#hoy",
+        body: `${name(rec.to_id)} acaba de abrir tu carta «${rec.title}»` });
+    } else if (body.type === "note") {
+      msgs.push({ to: [rec.to_id], title: "Una nota para ti", tag: "note", url: APP_URL + "#hoy", body: `${name(rec.from_id)} te ha dejado una nota. Ábrela 💌` });
     } else if (body.type === "tick") {
       const h = madridHour(), today = strDn(madridDate(Date.now())), ts = dayStr(today);
       if (h === 21 || h === 23) {
@@ -124,6 +139,49 @@ Deno.serve(async (req) => {
           msgs.push({ to: [m.id], title: "Foto del día", tag: "photo-" + ts,
             body: h === 21 ? (st ? `Te falta la foto de hoy. Lleváis ${st} días de racha` : "Te falta la foto de hoy")
                            : `Última hora: sube la foto para no perder la racha de ${st} días` });
+        }
+      }
+      // Cartas que ya se pueden abrir
+      const { data: ready } = await sb.from("letters").select("*").eq("unlock_kind", "date").eq("ready_notified", false).is("opened_at", null).lte("unlock_at", new Date().toISOString());
+      for (const l of ready || []) {
+        msgs.push({ to: [l.to_id], title: "Ya puedes abrir tu carta", tag: "letter-" + l.id, url: APP_URL + "#hoy", body: `La carta de ${name(l.from_id)} «${l.title}» ya se puede abrir 🔓` });
+        await sb.from("letters").update({ ready_notified: true }).eq("id", l.id);
+      }
+      if (h === 9) {
+        // Notas escondidas del día: primero las programadas para hoy; si no, una al azar del bote
+        const { data: pend } = await sb.from("notes").select("id,from_id,to_id,show_on").is("shown_on", null);
+        const { data: todayNotes } = await sb.from("notes").select("from_id,to_id").eq("shown_on", ts);
+        const pairs = new Map<string, { from: string; to: string }>();
+        for (const n of pend || []) pairs.set(n.from_id + ">" + n.to_id, { from: n.from_id, to: n.to_id });
+        for (const { from, to } of pairs.values()) {
+          if ((todayNotes || []).some((n) => n.from_id === from && n.to_id === to)) continue;
+          const mine = (pend || []).filter((n) => n.from_id === from && n.to_id === to);
+          let pick = mine.filter((n) => n.show_on && n.show_on <= ts).map((n) => n.id);
+          if (!pick.length) { const pool = mine.filter((n) => !n.show_on); if (pool.length) pick = [pool[Math.floor(Math.random() * pool.length)].id]; }
+          if (!pick.length) continue;
+          await sb.from("notes").update({ shown_on: ts }).in("id", pick);
+          msgs.push({ to: [to], title: "Una nota para ti", tag: "note", url: APP_URL + "#hoy", body: `${name(from)} te ha dejado una nota. Ábrela 💌` });
+        }
+        // Fechas redondas desde que estáis juntos
+        const { data: st } = await sb.from("settings").select("together_since").eq("id", 1).single();
+        if (st?.together_since) {
+          const s0 = strDn(st.together_since), days = today - s0, a = dDate(s0), t0 = dDate(today);
+          const months = (t0.getUTCFullYear() - a.getUTCFullYear()) * 12 + t0.getUTCMonth() - a.getUTCMonth();
+          let txt = "";
+          if (days > 0 && t0.getUTCDate() === a.getUTCDate() && months > 0) txt = months % 12 === 0 ? `Hoy hacéis ${months / 12} ${months === 12 ? "año" : "años"} juntos 💞` : `Hoy hacéis ${months} ${months === 1 ? "mes" : "meses"} juntos`;
+          else if (days > 0 && days % 100 === 0) txt = `Hoy hacéis ${days} días juntos`;
+          if (txt) msgs.push({ to: ms.map((m) => m.id), title: "Juntos", body: txt, tag: "together", url: APP_URL + "#hoy" });
+        }
+      }
+      if (h === 9 || h === 21) {
+        // Cuentas atrás: hoy (9:00) y mañana (21:00)
+        const target = h === 9 ? today : today + 1, md = dayStr(target).slice(5);
+        const { data: cds } = await sb.from("countdowns").select("*");
+        for (const c of cds || []) {
+          const hit = c.yearly ? String(c.date).slice(5) === md && strDn(c.date) <= target : c.date === dayStr(target);
+          if (!hit) continue;
+          msgs.push({ to: ms.map((m) => m.id), title: h === 9 ? "Hoy es el día" : "Mañana", tag: "cd-" + c.id, url: APP_URL + "#hoy",
+            body: `${c.icon ? c.icon + " " : ""}${h === 9 ? "Hoy" : "Mañana"}: ${c.title}` });
         }
       }
       if (h === 10) {
