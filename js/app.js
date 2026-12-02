@@ -1134,21 +1134,28 @@ function markChatSeen() {
   const last = S.messages.reduce((a, m) => (m.created_at > a ? m.created_at : a), '');
   if (last && last > LS.get('duo.chatSeen', '')) LS.set('duo.chatSeen', last);
 }
-const bubbles = (ms) => ms.map((m) => {
+const snip = (m) => m.kind === 'reaction' ? '❤️ Reacción a una foto' : String(m.body || '').replace(/\s+/g, ' ').slice(0, 70) + (String(m.body || '').length > 70 ? '…' : '');
+const quoteOf = (m) => { if (!m.reply_to) return ''; const o = S.messages.find((x) => x.id === m.reply_to); return `<button class="quote" data-act="jumpMsg" data-id="${esc(m.reply_to)}" style="--qc:${o ? colorOf(o.from_id) : 'var(--mute)'}"><b>${o ? (o.from_id === me.id ? 'Tú' : esc(nameOf(o.from_id))) : 'Mensaje'}</b>${o ? esc(snip(o)) : 'Ya no está'}</button>`; };
+const bubbles = (ms, reply = false) => ms.map((m) => {
+  const b = bubble(m); if (!reply) return b;
+  return `<div class="chrow ${m.from_id === me.id ? 'me' : 'them'}" id="m-${esc(m.id)}" data-mid="${esc(m.id)}">${b}<button class="replyb" data-act="replyTo" data-id="${esc(m.id)}" aria-label="Responder" title="Responder"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 6 6v5"/></svg></button></div>`;
+}).join('');
+const bubble = (m) => {
   const who = m.from_id === me.id ? '' : `<b class="small" style="display:block;color:${colorOf(m.from_id)}">${esc(nameOf(m.from_id))}</b>`;
   if (m.kind === 'reaction') {
     const p = S.daily_photos.find((x) => x.id === m.photo_id), u = p && urls[p.path], other = p && p.day !== m.day ? ` del ${sd(strDn(p.day))}` : '';
     const head = m.from_id === me.id ? `❤️ Reaccionaste a ${p && p.user_id !== me.id ? 'la foto de ' + esc(nameOf(p.user_id)) : 'una foto'}${other}` : `❤️ Ha reaccionado a ${p && p.user_id === me.id ? 'tu foto' : 'una foto'}${other}`;
     return `<div class="msg rx ${m.from_id === me.id ? 'me' : 'them'}">${who}<span class="small b" style="opacity:.85;display:block">${head}</span>${u ? `<button class="rxthumb" data-act="zoomPhoto" data-path="${esc(p.path)}" data-id="${esc(p.id)}" data-cap="${esc(nameOf(p.user_id) + ' · ' + sd(strDn(p.day)))}" aria-label="Ver la foto"><img src="${esc(u)}" alt="" loading="lazy"></button>` : ''}${m.body && m.body !== '❤️' ? esc(m.body) : ''}<time>${hhmm(m.created_at)}</time></div>`;
   }
-  return `<div class="msg ${m.from_id === me.id ? 'me' : 'them'}">${who}${esc(m.body)}<time>${hhmm(m.created_at)}</time></div>`;
-}).join('');
+  return `<div class="msg ${m.from_id === me.id ? 'me' : 'them'}">${who}${quoteOf(m)}${esc(m.body)}<time>${hhmm(m.created_at)}</time></div>`;
+};
 function vChat() {
   const ts = dayStr(today());
   const ms = S.messages.filter((m) => m.day === ts).sort((a, b) => a.created_at.localeCompare(b.created_at));
   return `<section class="card">
     <div class="row" style="justify-content:space-between"><h2>Chat de hoy</h2><span class="small mute b">Mañana empieza en blanco</span></div>
-    <div class="chat" id="chatList" aria-live="polite">${ms.length ? bubbles(ms) : `<p class="empty" style="padding:24px 8px">Aún no os habéis escrito hoy. Lo que escribáis se guardará esta noche en Recuerdos.</p>`}</div>
+    <div class="chat" id="chatList" aria-live="polite">${ms.length ? bubbles(ms, true) : `<p class="empty" style="padding:24px 8px">Aún no os habéis escrito hoy. Lo que escribáis se guardará esta noche en Recuerdos.</p>`}</div>
+    ${(() => { const r = ui.replyTo && S.messages.find((x) => x.id === ui.replyTo); return r ? `<div class="replybar" style="--qc:${colorOf(r.from_id)}"><div><b>Respondiendo a ${r.from_id === me.id ? 'ti' : esc(nameOf(r.from_id))}</b><span>${esc(snip(r))}</span></div><button type="button" data-act="replyCancel" aria-label="Cancelar respuesta">✕</button></div>` : ''; })()}
     <form class="composer" id="chatForm"><label for="chatInput" class="sr" style="position:absolute;left:-9999px">Mensaje</label><textarea id="chatInput" rows="1" maxlength="2000" placeholder="Escribe un mensaje…"></textarea><button class="btn" style="min-height:46px" aria-label="Enviar">Enviar</button></form>
   </section>`;
 }
@@ -1161,9 +1168,17 @@ function bindChat() {
     e.preventDefault();
     const body = ta.value.trim(); if (!body) return;
     ta.value = ''; grow();
-    try { const row = await api.insert('messages', { body: body.slice(0, 2000) }); if (!S.messages.some((m) => m.id === row.id)) S.messages.unshift(row); render(); const l = $('#chatList'); if (l) l.scrollTop = l.scrollHeight; $('#chatInput')?.focus(); }
-    catch (err) { ta.value = body; toast('No se ha podido enviar: ' + err.message); }
+    const reply_to = ui.replyTo || null; ui.replyTo = null;
+    try { const row = await api.insert('messages', { body: body.slice(0, 2000), ...(reply_to ? { reply_to } : {}) }); if (!S.messages.some((m) => m.id === row.id)) S.messages.unshift(row); render(); const l = $('#chatList'); if (l) l.scrollTop = l.scrollHeight; $('#chatInput')?.focus(); }
+    catch (err) { ta.value = body; ui.replyTo = reply_to; render(); toast('No se ha podido enviar: ' + err.message); }
   };
+  // Deslizar un mensaje hacia la derecha para responder (como en WhatsApp)
+  const list = $('#chatList'); let sx = 0, sy = 0, row = null;
+  if (list) {
+    list.addEventListener('touchstart', (e) => { row = e.target.closest('.chrow'); sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    list.addEventListener('touchmove', (e) => { if (!row) return; const dx = e.touches[0].clientX - sx, dy = Math.abs(e.touches[0].clientY - sy); if (dy > 30) { row.style.transform = ''; row = null; return; } if (dx > 0) row.style.transform = `translateX(${Math.min(dx, 70)}px)`; }, { passive: true });
+    list.addEventListener('touchend', (e) => { if (!row) return; const dx = e.changedTouches[0].clientX - sx, id = row.dataset.mid; row.style.transform = ''; row = null; if (dx > 60) ACTIONS.replyTo(id); }, { passive: true });
+  }
 }
 
 
@@ -1392,6 +1407,9 @@ document.addEventListener('change', async (e) => {
   if (inp.dataset.upload === 'daily') { const f = inp.files[0]; inp.value = ''; await openFilterEditor(f); }
 });
 const ACTIONS = {
+  replyTo: (id) => { ui.replyTo = id; render(); const ta = $('#chatInput'); if (ta) ta.focus(); },
+  replyCancel: () => { ui.replyTo = null; render(); },
+  jumpMsg: (id) => { const el = document.getElementById('m-' + id); if (!el) return toast('Ese mensaje es de otro día'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); },
   settings: openSettings,
   camera: () => openCamera(),
   recTab: (_, v) => { ui.rec = v; if (v === 'mus') spRefresh(); render(); },

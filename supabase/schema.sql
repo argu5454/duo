@@ -267,3 +267,4 @@ alter publication supabase_realtime add table
 -- (panel de control: cambia qué apartados salen a cada uno; no lee entradas ni cambia lo que comparte otra persona).
 -- 2026-12-03: journal_folders (privadas, shared opcional; el panel puede verlas y crearlas, no compartirlas) y journal_saves
 -- (vídeos; función petalo-save con sesión o con el código del atajo).
+-- 2026-12-03: messages.reply_to (responder a un mensaje concreto).
