@@ -136,6 +136,13 @@ function demoApi() {
         if (!l.opened_at) { if (l.unlock_kind === 'date' && l.unlock_at > now) throw new Error('Todavía no se puede abrir'); l.opened_at = now; save('letters'); }
         return (db.letter_bodies || {})[l.id] || '';
       }
+      if (name === 'deliver_note_today') {
+        const t = todayStr(), mine = (db.notes || []).filter((x) => x.to_id === m);
+        if (mine.some((x) => x.shown_on === t)) return 0;
+        const pend = mine.filter((x) => !x.shown_on), sch = pend.filter((x) => x.show_on && x.show_on <= t), pool = pend.filter((x) => !x.show_on);
+        const pick = sch.length ? sch : pool.length ? [pool[Math.floor(Math.random() * pool.length)]] : [];
+        pick.forEach((x) => { x.shown_on = t; }); if (pick.length) save('notes'); return pick.length;
+      }
       if (name === 'note_seen') { const n = (db.notes || []).find((x) => x.id === a.p_id && x.to_id === m); if (n && !n.seen_at) { n.seen_at = now; save('notes'); } return null; }
       return null;
     },

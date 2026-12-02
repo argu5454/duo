@@ -56,6 +56,7 @@ async function boot() {
   await enter();
 }
 async function enter() {
+  await api.rpc('deliver_note_today').catch(() => {});
   try { await loadAll(); } catch (e) { return fatal('No llego a los datos: ' + e.message); }
   if (!member(user.id)) return renderJoin();
   me = member(user.id); partner = S.members.find((m) => m.id !== me.id) || null;
@@ -71,7 +72,7 @@ async function enter() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); spRefresh(true); } });
 }
 async function loadAll() { const res = await Promise.all(TABLES.map((t) => api.loadTable(t))); TABLES.forEach((t, i) => { S[t] = res[i]; }); await refreshPosted(); await loadUrls(); }
-async function refreshAll() { try { await loadAll(); render(); checkNotes(); } catch {} }
+async function refreshAll() { try { await api.rpc('deliver_note_today').catch(() => {}); await loadAll(); render(); checkNotes(); } catch {} }
 async function refreshPosted() {
   try { postedToday = await api.whoPosted(dayStr(today())); } catch { postedToday = []; }
   try { photoSt = await api.photoStatus(dayStr(today())); } catch { photoSt = { state: 'cerrada' }; }

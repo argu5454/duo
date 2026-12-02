@@ -252,3 +252,5 @@ alter publication supabase_realtime add table
 -- Lo hecho entre 0:00 y 4:00 del 2 dic se pasó al 1 dic. photo_visible usa el día de la fila de la foto.
 -- moods_with_time: moods ahora guarda cada cambio (id propio, varias filas por día con su hora `at`).
 -- Resumen mensual en PDF generado en el dispositivo (js/resumen.js, jsPDF + Nunito con cirílico).
+-- deliver_note_on_open: public.deliver_note_today() entrega la nota del día al abrir la app (si no ha llegado ya);
+-- el aviso «nota nueva» solo se manda cuando la deja la otra persona o el reloj de las 9:00.
