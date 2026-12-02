@@ -15,11 +15,19 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
+<script>
+(function(){var vt='CSSViewTransitionRule' in window,d=document.documentElement;if(!vt)d.classList.add('no-vt');
+addEventListener('pageshow',function(){d.classList.remove('leaving')});
+document.addEventListener('click',function(e){var a=e.target.closest&&e.target.closest('.appsw a');if(!a||e.metaKey||e.ctrlKey)return;
+if(a.getAttribute('aria-current')){e.preventDefault();return}
+if(vt||matchMedia('(prefers-reduced-motion: reduce)').matches)return;e.preventDefault();d.classList.add('leaving');setTimeout(function(){location.href=a.href},170)});})();
+</script>
 </head>
 <body>
 <div class="app" id="app" hidden>
   <nav class="side" aria-label="Secciones">
     <div class="brand" id="brand">Dúo</div>
+    <div id="sideSw"></div>
     <div id="sideLinks"></div>
     <button class="side-me" data-act="settings" id="sideMe">Ajustes</button>
   </nav>

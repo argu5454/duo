@@ -2,7 +2,7 @@
 import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 
-const VERSION = '2026.12.02-2';
+const VERSION = '2026.12.02-4';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -32,7 +32,9 @@ const TRACKERS = [
   ['emotions', '🏷️', 'Emociones', 'Ponerle nombre a lo que sientes («etiquetado afectivo») ayuda a bajar su intensidad (Lieberman y otros, 2007).', true],
   ['sleep', '🌙', 'Sueño', 'Los adultos necesitan 7 h o más; dormir poco empeora el ánimo, la concentración y el estrés (Academia Americana de Medicina del Sueño).', true],
   ['body', '⚡', 'Energía y estrés', 'Apuntar tu nivel de estrés te ayuda a ver qué días y situaciones lo disparan.', true],
-  ['move', '🚶', 'Movimiento', 'La OMS recomienda al menos 150 minutos de actividad moderada a la semana; caminar cuenta y mejora el ánimo.', true],
+  ['move', '👟', 'Pasos', 'Caminar más se asocia a mejor salud y ánimo; el beneficio crece sobre todo hasta unos 7.000–10.000 pasos al día (Paluch y otros, 2022). Míralos en Salud o Google Fit.', true],
+  ['gym', '🏋️', 'Gimnasio', 'La OMS recomienda ejercicios de fuerza al menos 2 días a la semana; el entrenamiento de fuerza se asocia a menos síntomas de depresión (Gordon y otros, 2018).', false],
+  ['bike', '🚴', 'Bici', 'La bici cuenta como actividad aeróbica para los 150–300 minutos semanales que recomienda la OMS, y se asocia a menos estrés.', false],
   ['outdoor', '🌳', 'Aire libre', 'Pasar unas 2 horas a la semana en la naturaleza se asocia a más bienestar (White y otros, 2019). La luz del día también ayuda al sueño.', true],
   ['social', '🤝', 'Conexión', 'Las relaciones cercanas son de lo que más predice el bienestar a largo plazo (Estudio de Harvard sobre el desarrollo adulto).', true],
   ['mind', '🧘', 'Calma y respiración', 'Unos minutos de respiración lenta o atención plena reducen el estrés y la ansiedad (metaanálisis de Khoury y otros, 2015).', true],
@@ -55,7 +57,9 @@ const TR = Object.fromEntries(TRACKERS.map((t) => [t[0], t]));
 // Medidas con número, para objetivos y gráficas
 const METRICS = {
   sleep: { label: 'Horas de sueño', short: 'Sueño', unit: 'h', kind: 'sleep', get: (d) => (sleepHours(d) || null), agg: 'avg', op: '>=', def: 7, period: 'dia', max: 12, color: 'var(--lilac)' },
-  move: { label: 'Minutos de movimiento', short: 'Movimiento', unit: 'min', kind: 'move', get: (d) => d.min ?? null, agg: 'sum', op: '>=', def: 150, period: 'semana', max: 120, color: 'var(--mint)' },
+  move: { label: 'Pasos', short: 'Pasos', unit: 'pasos', kind: 'move', get: (d) => d.steps ?? null, agg: 'avg', op: '>=', def: 8000, period: 'dia', max: 15000, color: 'var(--mint)' },
+  gym: { label: 'Días de gimnasio', short: 'Gimnasio', unit: 'días', kind: 'gym', get: (d) => (d.done ? 1 : d.done === false ? 0 : null), agg: 'sum', op: '>=', def: 3, period: 'semana', max: 1, color: 'var(--lilac)' },
+  bike: { label: 'Kilómetros en bici', short: 'Bici', unit: 'km', kind: 'bike', get: (d) => d.km ?? null, agg: 'sum', op: '>=', def: 30, period: 'semana', max: 40, color: 'var(--sky)' },
   outdoor: { label: 'Minutos al aire libre', short: 'Aire libre', unit: 'min', kind: 'outdoor', get: (d) => d.min ?? null, agg: 'sum', op: '>=', def: 120, period: 'semana', max: 120, color: '#b9dca0' },
   mind: { label: 'Minutos de calma', short: 'Calma', unit: 'min', kind: 'mind', get: (d) => d.min ?? null, agg: 'sum', op: '>=', def: 10, period: 'dia', max: 30, color: 'var(--lilac)' },
   screen: { label: 'Horas de redes sociales', short: 'Redes', unit: 'h', kind: 'screen', get: (d) => d.h ?? null, agg: 'avg', op: '<=', def: 1, period: 'dia', max: 6, color: 'var(--sky)' },
@@ -66,7 +70,7 @@ const METRICS = {
   energy: { label: 'Energía (1–5)', short: 'Energía', unit: '', kind: 'body', get: (d) => d.energy ?? null, agg: 'avg', op: '>=', def: 3, period: 'dia', max: 5, color: 'var(--lemon)' },
   stress: { label: 'Estrés (1–5)', short: 'Estrés', unit: '', kind: 'body', get: (d) => d.stress ?? null, agg: 'avg', op: '<=', def: 2, period: 'dia', max: 5, color: 'var(--peach)' },
 };
-const DEFAULT_TARGETS = [{ id: 't1', metric: 'sleep', op: '>=', value: 7, period: 'dia' }, { id: 't2', metric: 'move', op: '>=', value: 150, period: 'semana' }, { id: 't3', metric: 'outdoor', op: '>=', value: 120, period: 'semana' }];
+const DEFAULT_TARGETS = [{ id: 't1', metric: 'sleep', op: '>=', value: 7, period: 'dia' }, { id: 't2', metric: 'move', op: '>=', value: 8000, period: 'dia' }, { id: 't3', metric: 'outdoor', op: '>=', value: 120, period: 'semana' }];
 const HAB_COLORS = ['#f4a6c0', '#e888aa', '#d9c8f4', '#bcd9f5', '#b7e4d2', '#f9e3a0', '#fbcfb5', '#efb3e3'];
 // Ideas para escribir: abiertas y amables, que valgan también para un día malo.
 const PROMPTS = ['¿Cómo te sientes ahora mismo? Ponle nombre, sin juzgarlo.', 'Escribe lo que te pase por la cabeza, sin filtro, durante unos minutos.', '¿Qué ha ocupado más tus pensamientos hoy?', 'Si hoy ha sido difícil, ¿qué le dirías a una amiga que hubiera tenido tu mismo día?', '¿Qué necesitas ahora mismo?', '¿Hubo algún momento, aunque fuera corto, en el que estuvieras un poco mejor?', '¿Qué te ha costado hoy y cómo lo has afrontado?', 'De lo que te preocupa, ¿qué está en tu mano y qué no?', '¿Qué pequeña cosa podrías hacer mañana para cuidarte?', '¿Cómo está tu cuerpo hoy? ¿Qué te está pidiendo?', '¿Con quién te has sentido a gusto últimamente?', '¿Qué te gustaría soltar o dejar de exigirte?', '¿Qué has hecho hoy, por pequeño que sea, de lo que puedas estar orgullosa u orgulloso?', '¿Qué es importante para ti esta semana?', '¿Hay algo que te gustaría decirle a alguien y no le has dicho?', 'Describe un lugar donde te sientas en calma.', '¿Qué emoción ha sido la más fuerte hoy? ¿Qué crees que la ha provocado?', '¿Qué te ayudaría a descansar mejor esta noche?', 'Escribe una cosa que te gustaría recordar de este día, aunque sea pequeña.', '¿Qué estás aprendiendo sobre ti últimamente?', '¿Qué te daría un poco de ilusión para los próximos días?', 'Si pudieras pedirle algo a tu yo de dentro de un año, ¿qué sería?'];
@@ -76,7 +80,6 @@ let api, user, me, partner, view = 'hoy';
 const S = Object.fromEntries(TABLES.map((t) => [t, []]));
 let urls = {};
 const ui = { day: 0, pday: 0, month: 0, pmonth: 0, year: 0, mode: 'mes', pmode: 'dia', why: {}, prompt: 0 };
-const fromDuo = (() => { try { if (new URLSearchParams(location.search).get('desde') === 'duo') sessionStorage.setItem('petalo.fromDuo', '1'); return sessionStorage.getItem('petalo.fromDuo') === '1'; } catch { return false; } })();
 
 /* ---------------- arranque ---------------- */
 applyTheme(); applyBg();
@@ -128,11 +131,12 @@ function loginView() {
 /* ---------------- navegación ---------------- */
 const TABS = () => [['hoy', '🌸', 'Hoy'], ['mes', '📊', 'Mes y año'], ['otro', '💞', partner ? partner.name : 'Pareja'], ['ajustes', '⚙️', 'Ajustes']];
 function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
+const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="../${q}"><span aria-hidden="true">💞</span> Dúo</a><a href="./${q}" aria-current="page"><span aria-hidden="true">🌸</span> Pétalo</a></nav>`; };
 function render() {
   const nav = TABS().map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${esc(l)}</a>`).join('');
-  $('#tabs').innerHTML = nav; $('#sideLinks').innerHTML = nav + (fromDuo ? '<a href="../"><span aria-hidden="true">💞</span>Volver a Dúo</a>' : '');
+  $('#tabs').innerHTML = nav; $('#sideLinks').innerHTML = nav; $('#sideSw').innerHTML = appSw('d');
   const v = { hoy: () => vDayPage(ui.day), mes: () => vStats(me.id), otro: vOtro, ajustes: vSettings }[view];
-  $('#view').innerHTML = (fromDuo ? '<a class="back" href="../">‹ Volver a Dúo</a>' : '') + v();
+  $('#view').innerHTML = appSw('m') + v();
   bindView();
 }
 
@@ -141,8 +145,11 @@ const mySettings = () => S.journal_settings.find((s) => s.user_id === me.id);
 const settingsOf = (uid) => S.journal_settings.find((s) => s.user_id === uid) || {};
 const shareOf = (k) => !!(mySettings()?.share || {})[k];
 const enabledList = () => { const e = mySettings()?.enabled; return Array.isArray(e) ? e : TRACKERS.filter((t) => t[4]).map((t) => t[0]); };
-const isOn = (k) => enabledList().includes(k);
-const targetsOf = (uid) => { const t = settingsOf(uid).targets; return Array.isArray(t) && t.length ? t : uid === me.id && !Array.isArray(settingsOf(uid).enabled) ? DEFAULT_TARGETS : (Array.isArray(t) ? t : []); };
+const hiddenList = () => (Array.isArray(mySettings()?.hidden) ? mySettings().hidden : []);
+const isOn = (k) => enabledList().includes(k) && !hiddenList().includes(k);
+const fixT = (l) => l.map((t) => (t.metric === 'move' && t.value < 1000 ? { ...t, value: 8000, period: 'dia' } : t));
+const targetsOf = (uid) => fixT(targetsOf0(uid));
+const targetsOf0 = (uid) => { const t = settingsOf(uid).targets; return Array.isArray(t) && t.length ? t : uid === me.id && !Array.isArray(settingsOf(uid).enabled) ? DEFAULT_TARGETS : (Array.isArray(t) ? t : []); };
 const entry = (uid, ds, kind) => S.journal_entries.find((e) => e.user_id === uid && e.day === ds && e.kind === kind);
 const dataOf = (uid, ds, kind) => entry(uid, ds, kind)?.data || {};
 const moodsOf = (uid, ds) => S.moods.filter((x) => x.user_id === uid && x.day === ds).sort((a, b) => a.at.localeCompare(b.at));
@@ -216,8 +223,8 @@ function targetBar(mk, n) {
   const st = targetState(me.id, t, n), v = st.val || 0, pct = t.op === '<=' ? (v <= t.value ? 100 : Math.max(0, 100 - (v - t.value) / t.value * 100)) : Math.min(100, v / t.value * 100);
   return `<div class="prog${st.ok ? ' ok' : ''}"><span style="width:${Math.round(pct)}%"></span></div><div class="goalmeta"><span>🎯 ${esc(targetName(t))}</span><span>${st.ok ? '¡Conseguido!' : st.week ? 'Esta semana: ' + fmtVal(mk, st.val) : ''}</span></div>`;
 }
-function stepper(kind, field, v, unit, step, quick, max) {
-  return `<div class="stepper"><button class="btn2 sq" data-act="step" data-k="${kind}" data-f="${field}" data-v="${-step}" aria-label="Menos">−</button><div class="v">${v ?? 0}<small>${unit}</small></div><button class="btn2 sq" data-act="step" data-k="${kind}" data-f="${field}" data-v="${step}" data-max="${max}" aria-label="Más">+</button></div>
+function stepper(kind, field, v, unit, step, quick, max, edit) {
+  return `<div class="stepper"><button class="btn2 sq" data-act="step" data-k="${kind}" data-f="${field}" data-v="${-step}" aria-label="Menos">−</button>${edit ? `<div class="v"><input type="number" inputmode="decimal" min="0" max="${max}" data-in="num" data-k="${kind}" data-f="${field}" value="${v ?? ''}" placeholder="0" aria-label="${esc(unit)}"><small>${unit}</small></div>` : `<div class="v">${v ?? 0}<small>${unit}</small></div>`}<button class="btn2 sq" data-act="step" data-k="${kind}" data-f="${field}" data-v="${step}" data-max="${max}" aria-label="Más">+</button></div>
     ${quick ? `<div class="quick">${quick.map((q) => `<button data-act="step" data-k="${kind}" data-f="${field}" data-v="${q}" data-max="${max}">+${q}</button>`).join('')}</div>` : ''}`;
 }
 function vDayPage(off) {
@@ -237,7 +244,10 @@ function vDayPage(off) {
     <p class="small b mute" style="margin:8px 0 0" id="sleepH">${h ? `Has dormido ${fmtH(h)}` : ''}</p>${targetBar('sleep', n)}`)); }
   if (isOn('body')) { const bo = D('body'); cards.push(card('body', ds, `<div class="row sb" style="margin-top:10px"><span class="small b">Energía</span><div class="scale">${[1, 2, 3, 4, 5].map((i) => `<button data-act="lvl" data-k="body" data-f="energy" data-v="${i}" class="${(bo.energy || 0) >= i ? '' : 'off'}" aria-label="Energía ${i} de 5">⚡</button>`).join('')}</div></div>
     <div class="row sb" style="margin-top:8px"><span class="small b">Estrés</span><div class="scale">${[1, 2, 3, 4, 5].map((i) => `<button data-act="lvl" data-k="body" data-f="stress" data-v="${i}" class="${(bo.stress || 0) >= i ? '' : 'off'}" aria-label="Estrés ${i} de 5">🌀</button>`).join('')}</div></div>`)); }
-  if (isOn('move')) cards.push(card('move', ds, stepper('move', 'min', D('move').min, 'min', 5, [10, 15, 30], 600) + targetBar('move', n)));
+  if (isOn('move')) cards.push(card('move', ds, stepper('move', 'steps', D('move').steps, 'pasos', 500, [1000, 2000, 5000], 100000, true) + targetBar('move', n)));
+  if (isOn('gym')) { const gy = D('gym'); cards.push(card('gym', ds, `<div class="chips" style="margin-top:10px"><button class="chip" data-act="gymDone" data-v="1" aria-pressed="${gy.done === true}">💪 He ido</button><button class="chip" data-act="gymDone" data-v="0" aria-pressed="${gy.done === false}">Hoy descanso</button></div>
+    ${gy.done ? `<div class="emos">${['Fuerza', 'Pierna', 'Torso', 'Brazos', 'Espalda', 'Cardio', 'Clase', 'Estiramientos'].map((x) => `<button data-act="multi" data-k="gym" data-f="type" data-v="${x}" aria-pressed="${(gy.type || []).includes(x)}">${x}</button>`).join('')}</div>${stepper('gym', 'min', gy.min, 'min', 5, [30, 45, 60], 300)}` : ''}${targetBar('gym', n)}`)); }
+  if (isOn('bike')) cards.push(card('bike', ds, stepper('bike', 'km', D('bike').km, 'km', 1, [5, 10, 20], 400, true) + targetBar('bike', n)));
   if (isOn('outdoor')) cards.push(card('outdoor', ds, stepper('outdoor', 'min', D('outdoor').min, 'min', 5, [10, 20, 30], 900) + targetBar('outdoor', n)));
   if (isOn('mind')) cards.push(card('mind', ds, stepper('mind', 'min', D('mind').min, 'min', 1, [3, 5, 10], 240) + targetBar('mind', n)));
   if (isOn('social')) { const so = D('social'); cards.push(card('social', ds, `<p class="small mute" style="margin:6px 0 0">¿Has tenido hoy un rato de conexión de verdad con alguien?</p><div class="chips" style="margin-top:8px">${SOCIAL.map((l, i) => `<button class="chip" data-act="lvl" data-k="social" data-f="lvl" data-v="${i}" aria-pressed="${so.lvl === i}">${l}</button>`).join('')}</div><input class="f" data-in="socialWho" maxlength="80" value="${esc(so.who || '')}" placeholder="Con quién (opcional)" style="margin-top:8px">${targetBar('social', n)}`)); }
@@ -272,7 +282,8 @@ function vDayRead(uid, n) {
   const mood = moodsOf(uid, ds);
   if (mood.length) cards.push(`<section class="card"><h2>💗 Ánimo</h2><div class="mchips">${mood.map((x) => `<span class="mchip"><i>${moodInfo(x.mood)?.[1] || '•'}</i>${hhmm(x.at)} · ${esc(moodLabel(x.mood, uid))}</span>`).join('')}</div>${(D('emotions')?.data.list || []).length ? `<div class="emos">${D('emotions').data.list.map((x) => `<span class="tagline">${esc(x)}</span>`).join('')}</div>` : ''}</section>`);
   else if ((D('emotions')?.data.list || []).length) cards.push(`<section class="card"><h2>🏷️ Emociones</h2><div class="emos">${D('emotions').data.list.map((x) => `<span class="tagline">${esc(x)}</span>`).join('')}</div></section>`);
-  for (const mk of ['sleep', 'move', 'outdoor', 'mind', 'screen', 'water', 'food', 'caffeine']) {
+  const gy = D('gym'); if (gy && gy.data.done != null) cards.push(`<section class="card"><h2>🏋️ Gimnasio</h2><p class="b" style="margin:8px 0 0;font-size:18px;color:var(--pinkInk)">${gy.data.done ? '💪 Ha ido' + (gy.data.min ? ' · ' + gy.data.min + ' min' : '') : 'Día de descanso'}</p>${(gy.data.type || []).length ? `<div class="emos">${gy.data.type.map((x) => `<span class="tagline">${esc(x)}</span>`).join('')}</div>` : ''}</section>`);
+  for (const mk of ['sleep', 'move', 'bike', 'outdoor', 'mind', 'screen', 'water', 'food', 'caffeine']) {
     const M = METRICS[mk], e = D(M.kind); if (!e) continue; const v = metricVal(uid, ds, mk); if (v == null) continue;
     cards.push(`<section class="card"><h2>${TR[M.kind][1]} ${TR[M.kind][2]}</h2><p class="b" style="margin:8px 0 0;font-size:20px;color:var(--pinkInk)">${esc(fmtVal(mk, v))}</p>${mk === 'sleep' && e.data.q ? `<p style="margin:4px 0 0">${'🌙'.repeat(e.data.q)}</p>` : ''}</section>`);
   }
@@ -335,7 +346,7 @@ function vMonth(uid) {
     const M = METRICS[mk]; if (mk === 'social' || !shownFor(uid, M.kind)) continue;
     const vals = Array.from({ length: days }, (_, i) => metricVal(uid, ds(i), mk)), got = vals.filter((v) => v != null); if (!got.length) continue;
     const avg = got.reduce((s, v) => s + v, 0) / got.length, sum = got.reduce((s, v) => s + v, 0), t = isMe && targetsOf(uid).find((x) => x.metric === mk && x.period === 'dia');
-    cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><div class="stats"><div class="stat"><div class="n">${esc(fmtVal(mk, avg))}</div><div class="l">de media</div></div>${M.agg === 'sum' ? `<div class="stat"><div class="n">${fmt1(sum)}</div><div class="l">${M.unit} en total</div></div>` : `<div class="stat"><div class="n">${esc(fmtVal(mk, M.op === '<=' ? Math.min(...got) : Math.max(...got)))}</div><div class="l">${M.op === '<=' ? 'el día más bajo' : 'el mejor día'}</div></div>`}<div class="stat"><div class="n">${got.length}</div><div class="l">días apuntados</div></div></div>${barsChart(vals, M.max, M.color, t ? t.value : null)}</section>`);
+    cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><div class="stats">${M.agg === 'sum' ? '' : `<div class="stat"><div class="n">${esc(fmtVal(mk, avg))}</div><div class="l">de media</div></div>`}${M.agg === 'sum' ? `<div class="stat"><div class="n">${fmt1(sum)}</div><div class="l">${M.unit} en total</div></div><div class="stat"><div class="n">${fmt1(sum / Math.max(1, Math.min(days, today() - a + 1)) * 7)}</div><div class="l">${M.unit} por semana</div></div>` : `<div class="stat"><div class="n">${esc(fmtVal(mk, M.op === '<=' ? Math.min(...got) : Math.max(...got)))}</div><div class="l">${M.op === '<=' ? 'el día más bajo' : 'el mejor día'}</div></div>`}<div class="stat"><div class="n">${got.length}</div><div class="l">días apuntados</div></div></div>${barsChart(vals, M.max, M.color, t ? t.value : null)}</section>`);
   }
   // Conexión, tiempo
   if (shownFor(uid, 'social')) { const sc = [0, 0, 0, 0]; for (let i = 0; i < days; i++) { const v = metricVal(uid, ds(i), 'social'); if (v != null) sc[v]++; } if (sc.some(Boolean)) cards.push(`<section class="card"><h2>🤝 Conexión</h2><div class="donut" style="margin-top:8px">${donut(SOCIAL.map((l, i) => [l, sc[i], ['#e9dfe3', '#fbcfb5', '#f4a6c0', '#c9577f'][i]]).filter((x) => x[1]))}<div class="legend">${SOCIAL.map((l, i) => sc[i] ? `<div><i style="background:${['#e9dfe3', '#fbcfb5', '#f4a6c0', '#c9577f'][i]}"></i>${l} · ${sc[i]}</div>` : '').join('')}</div></div></section>`); }
@@ -373,9 +384,9 @@ function vYear(uid) {
   // Medidas por mes
   for (const mk of Object.keys(METRICS)) {
     const M = METRICS[mk]; if (!shownFor(uid, M.kind)) continue;
-    const vals = months.map(({ a, b }) => { const got = []; for (let d = a; d <= b; d++) { const v = metricVal(uid, dayStr(d), mk); if (v != null) got.push(v); } return got.length ? got.reduce((s, v) => s + v, 0) / got.length : null; });
+    const vals = months.map(({ a, b }) => { const got = []; for (let d = a; d <= b; d++) { const v = metricVal(uid, dayStr(d), mk); if (v != null) got.push(v); } return got.length ? got.reduce((s, v) => s + v, 0) / (M.agg === 'sum' ? 1 : got.length) : null; });
     if (!vals.some((v) => v != null)) continue;
-    cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><p class="small mute b" style="margin:4px 0 0">Media diaria de cada mes</p>${ybars(vals, M.color, M.max)}</section>`);
+    cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><p class="small mute b" style="margin:4px 0 0">${M.agg === 'sum' ? `Total de cada mes (${M.unit})` : 'Media diaria de cada mes'}</p>${ybars(vals, M.color, M.agg === 'sum' ? 0 : M.max)}</section>`);
   }
   // Hábitos por mes
   const hs = habitsOf(uid);
@@ -400,7 +411,7 @@ function vSettings() {
   return `<div class="dayhead"><div><div class="d">Ajustes</div><div class="sub">${esc(me.name)}</div></div></div>
   <div class="grid two">
     <section class="card"><h2>📝 Qué quiero apuntar</h2><p class="small mute" style="margin:4px 0 6px">Activa solo lo que te sirva. Pulsa la «i» de cada apartado para ver por qué se recomienda.</p>
-      ${TRACKERS.map(([k, e, l]) => `<label class="switch"><span>${e} ${esc(l)}</span><input type="checkbox" data-enable="${k}" ${isOn(k) ? 'checked' : ''}></label>`).join('')}
+      ${TRACKERS.filter(([k]) => !hiddenList().includes(k)).map(([k, e, l]) => `<label class="switch"><span>${e} ${esc(l)}</span><input type="checkbox" data-enable="${k}" ${isOn(k) ? 'checked' : ''}></label>`).join('')}
     </section>
     <div class="grid" style="align-content:start">
       <section class="card"><div class="row sb"><h2>🎯 Mis objetivos</h2><button class="btn2" data-act="targetNew">＋ Añadir</button></div>
@@ -430,7 +441,7 @@ function targetForm(t) {
     openModal(`<form id="fT"><h2>${isNew ? 'Nuevo objetivo' : 'Editar objetivo'}</h2>
       <label class="f-l" for="tM">Qué quieres medir</label><select class="f" id="tM">${Object.entries(METRICS).map(([k, M]) => `<option value="${k}" ${k === mk ? 'selected' : ''}>${esc(M.label)}</option>`).join('')}</select>
       <label class="f-l">Cómo</label><div class="opts">${[['>=', 'Al menos'], ['<=', 'Como mucho']].map(([k, l]) => `<button type="button" data-op="${k}" aria-pressed="${op === k}">${l}</button>`).join('')}</div>
-      <label class="f-l" for="tV">Cantidad${METRICS[mk].unit ? ' (' + METRICS[mk].unit + ')' : ''}</label><input class="f" id="tV" type="number" inputmode="decimal" step="${mk === 'sleep' || mk === 'screen' ? 0.5 : 1}" min="0" value="${esc(t.metric === mk ? t.value : METRICS[mk].def)}">
+      <label class="f-l" for="tV">Cantidad${METRICS[mk].unit ? ' (' + METRICS[mk].unit + ')' : ''}</label><input class="f" id="tV" type="number" inputmode="decimal" step="${mk === 'sleep' || mk === 'screen' ? 0.5 : mk === 'move' ? 500 : 1}" min="0" value="${esc(t.metric === mk ? t.value : METRICS[mk].def)}">
       ${mk === 'social' ? '<p class="small mute" style="margin:4px 0 0">0 nada · 1 un poco · 2 bastante · 3 mucho</p>' : ''}
       <label class="f-l">Cada</label><div class="opts">${[['dia', 'Día'], ['semana', 'Semana']].map(([k, l]) => `<button type="button" data-pe="${k}" aria-pressed="${period === k}">${l}</button>`).join('')}</div>
       <p class="small mute" style="margin:10px 0 0">Sugerido: ${esc(targetName({ metric: mk, op: METRICS[mk].op, value: METRICS[mk].def, period: METRICS[mk].period }))}.</p>
@@ -507,6 +518,7 @@ const ACTIONS = {
   lvl: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f, d = { ...dataOf(me.id, ds, k) }, v = Number(el.dataset.v); d[f] = d[f] === v ? null : v; saveEntry(k, ds, d); render(); },
   step: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f, d = { ...dataOf(me.id, ds, k) }, max = Number(el.dataset.max || 9999); d[f] = Math.max(0, Math.min(max, Math.round(((d[f] || 0) + Number(el.dataset.v)) * 10) / 10)); saveEntry(k, ds, d); render(); },
   count: (el) => { const ds = curDs(), k = el.dataset.k, d = { ...dataOf(me.id, ds, k) }, v = Number(el.dataset.v); d.n = (d.n || 0) === v ? v - 1 : v; saveEntry(k, ds, d); render(); },
+  gymDone: (el) => { const ds = curDs(), d = { ...dataOf(me.id, ds, 'gym') }, v = el.dataset.v === '1'; d.done = d.done === v ? null : v; saveEntry('gym', ds, d); render(); },
   sleepQ: (el) => { const ds = curDs(); saveEntry('sleep', ds, { ...dataOf(me.id, ds, 'sleep'), q: Number(el.dataset.v) }); render(); },
   autoWeather: () => autoWeather(),
   habit: async (el) => {
@@ -545,6 +557,7 @@ document.addEventListener('input', (e) => {
   const el = e.target, k = el.dataset && el.dataset.in; if (!k || !me) return;
   const ds = curDs();
   if (k === 'text') { saveEntry('text', ds, { t: el.value }); return; }
+  if (k === 'num') { const d = { ...dataOf(me.id, ds, el.dataset.k) }; d[el.dataset.f] = el.value === '' ? null : Math.max(0, Number(el.value)); return saveEntry(el.dataset.k, ds, d); }
   if (k === 'best') return saveEntry('best', ds, { t: el.value.slice(0, 200) });
   if (k === 'kind') return saveEntry('kindness', ds, { t: el.value.slice(0, 200) });
   if (k === 'socialWho') return saveEntry('social', ds, { ...dataOf(me.id, ds, 'social'), who: el.value.slice(0, 80) });

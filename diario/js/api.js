@@ -53,7 +53,7 @@ async function supabaseApi() {
 
 /* ---------- modo de prueba ---------- */
 function demoApi() {
-  const KEY = 'petalo.demo.v2';
+  const KEY = 'petalo.demo.v3';
   const me = () => { try { return JSON.parse(localStorage.getItem('petalo.demo.me')) || 'g'; } catch { return 'g'; } };
   const D = 864e5, now = Date.now();
   const dayOf = (ms) => { const d = new Date(ms - 4 * 36e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -67,7 +67,7 @@ function demoApi() {
       { id: 'h3', user_id: 'e', name: 'Skincare', emoji: '🧴', color: '#f7a8c0', days: [1, 2, 3, 4, 5, 6, 7], sort: 2, archived: false, shared: true },
       { id: 'h4', user_id: 'g', name: 'Gimnasio', emoji: '🏋️', color: '#8fd3b6', days: [1, 3, 5], sort: 0, archived: false, shared: false });
     db.journal_settings.push({ user_id: 'e', share: { weather: true, sleep: true, water: true, body: true, habits: true, goals: false, gratitude: true, best: true, text: false, photos: true, move: true, outdoor: true, emotions: true, social: true }, reminder_hour: 22 },
-      { user_id: 'g', share: { weather: true, sleep: false, water: false, body: false, habits: false, goals: false, gratitude: false, best: true, text: false, photos: false }, reminder_hour: 22 });
+      { user_id: 'g', hidden: ['cycle'], enabled: ['emotions', 'sleep', 'body', 'move', 'gym', 'bike', 'outdoor', 'social', 'mind', 'screen', 'water', 'habits', 'goals', 'gratitude', 'best', 'weather', 'text', 'photos'], share: { weather: true, sleep: false, water: false, body: false, habits: false, goals: false, gratitude: false, best: true, text: false, photos: false }, reminder_hour: 22 });
     for (let k = 1; k < 40; k++) {
       const t = now - k * D, d = dayOf(t);
       for (const u of ['g', 'e']) {
@@ -78,10 +78,11 @@ function demoApi() {
         db.journal_entries.push({ user_id: u, day: d, kind: 'sleep', data: { from: '00:' + String(10 + k % 40).padStart(2, '0'), to: '0' + (7 + k % 2) + ':30', q: 2 + k % 4 }, shared: sh.sleep });
         db.journal_entries.push({ user_id: u, day: d, kind: 'water', data: { n: 3 + k % 6 }, shared: sh.water });
         db.journal_entries.push({ user_id: u, day: d, kind: 'body', data: { energy: 1 + k % 5, stress: 1 + (k * 2) % 5 }, shared: sh.body });
-        db.journal_entries.push({ user_id: u, day: d, kind: 'move', data: { min: (k * 7) % 50 }, shared: !!sh.move }, { user_id: u, day: d, kind: 'outdoor', data: { min: (k * 11) % 45 }, shared: !!sh.outdoor }, { user_id: u, day: d, kind: 'mind', data: { min: k % 3 ? 5 + k % 8 : 0 }, shared: !!sh.mind },
+        db.journal_entries.push({ user_id: u, day: d, kind: 'move', data: { steps: 3000 + (k * 1370) % 9000 }, shared: !!sh.move }, { user_id: u, day: d, kind: 'outdoor', data: { min: (k * 11) % 45 }, shared: !!sh.outdoor }, { user_id: u, day: d, kind: 'mind', data: { min: k % 3 ? 5 + k % 8 : 0 }, shared: !!sh.mind },
           { user_id: u, day: d, kind: 'screen', data: { h: (k % 6) / 2 + 0.5 }, shared: !!sh.screen }, { user_id: u, day: d, kind: 'social', data: { lvl: k % 4 }, shared: !!sh.social },
           { user_id: u, day: d, kind: 'emotions', data: { list: [['Calma', 'Gratitud'], ['Cansancio'], ['Ilusión', 'Nervios'], ['Alegría'], ['Estrés', 'Cansancio'], ['Amor', 'Calma']][k % 6] }, shared: !!sh.emotions },
           { user_id: u, day: d, kind: 'gratitude', data: { items: ['Un café calentito', k % 2 ? 'Hablar con mamá' : ''] }, shared: !!sh.gratitude });
+        if (u === 'g') db.journal_entries.push({ user_id: u, day: d, kind: 'gym', data: { done: k % 7 < 3, type: ['Fuerza'], min: 60 }, shared: true }, { user_id: u, day: d, kind: 'bike', data: { km: k % 3 ? 0 : 8 + k % 15 }, shared: true });
         if (k % 2) db.journal_entries.push({ user_id: u, day: d, kind: 'best', data: { t: ['Cena con mi amor', 'Paseo por el Espolón', 'Peli y manta', 'Me salió bien el examen', 'Café con mi hermana'][k % 5] }, shared: sh.best });
         if (k % 3 === 0) db.journal_entries.push({ user_id: u, day: d, kind: 'text', data: { t: 'Hoy ha sido un día tranquilo. He estado pensando en lo bonito que fue el fin de semana.' }, shared: u === 'e' && k % 6 === 0 });
         for (const h of db.habits.filter((x) => x.user_id === u)) if ((k + h.sort) % 3) db.habit_checks.push({ habit_id: h.id, user_id: u, day: d, at: iso(t) });

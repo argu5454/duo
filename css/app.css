@@ -320,3 +320,23 @@ button.mc{min-height:46px;padding:2px;border-radius:8px;font-weight:800;color:in
 span.star{min-height:0;width:auto}
 .star.on{color:#e0a100}
 @media (max-width:420px){.tabs a{font-size:10.5px}}
+
+/* Cambio entre Dúo y Pétalo */
+@view-transition{navigation:auto}
+::view-transition-old(root){animation:vtOut .2s ease-in both}
+::view-transition-new(root){animation:vtIn .32s ease-out both}
+@keyframes vtOut{to{opacity:0;transform:translateY(-10px) scale(.98)}}
+@keyframes vtIn{from{opacity:0;transform:translateY(12px) scale(1.01)}}
+@keyframes vtFade{from{opacity:0}}
+html.no-vt .app:not([hidden]){animation:vtFade .3s ease-out both}
+html.leaving body{opacity:0;transition:opacity .17s ease-in}
+@media(prefers-reduced-motion:reduce){::view-transition-old(root),::view-transition-new(root),html.no-vt .app:not([hidden]){animation:none}}
+.appsw{display:inline-flex;gap:3px;padding:3px;border-radius:999px;background:var(--card);border:1px solid var(--line);margin:0 0 12px;max-width:100%}
+.appsw a,.side .appsw a{display:inline-flex;flex-direction:row;align-items:center;justify-content:center;gap:6px;min-height:38px;padding:0 16px;border-radius:999px;text-decoration:none;font-weight:900;font-size:14px;color:var(--mute);background:none}
+.appsw a span,.side .appsw a span{font-size:16px;line-height:1}
+.appsw.d{display:none}
+@media(min-width:900px){.appsw.m{display:none}.appsw.d{display:flex;width:100%;margin:0 0 14px}.appsw.d a{flex:1;padding:0 8px}}
+.appsw a[aria-current],.side .appsw a[aria-current]{background:var(--wine);color:#fff}
+.side .appsw{background:color-mix(in srgb,var(--onWine) 14%,transparent);border-color:transparent}
+.side .appsw a{color:color-mix(in srgb,var(--onWine) 80%,transparent)}
+.side .appsw a[aria-current]{background:var(--onWine);color:var(--wine)}
