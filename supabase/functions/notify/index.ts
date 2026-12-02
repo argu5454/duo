@@ -126,7 +126,7 @@ Deno.serve(async (req) => {
     } else if (body.type === "note") {
       msgs.push({ to: [rec.to_id], title: "Una nota para ti", tag: "note", url: APP_URL + "#hoy", body: `${name(rec.from_id)} te ha dejado una nota. Ábrela 💌` });
     } else if (body.type === "tick") {
-      const h = madridHour(), today = strDn(madridDate(Date.now())), ts = dayStr(today);
+      const h = madridHour(), today = strDn(madridDate(Date.now() - 4 * 36e5)), ts = dayStr(today); // el día cambia a las 4:00
       if (h === 21 || h === 23) {
         const since = dayStr(today - 120);
         const { data: photos } = await sb.from("daily_photos").select("user_id,day").gte("day", since);
@@ -138,7 +138,7 @@ Deno.serve(async (req) => {
           if (h === 23 && st < 2) continue;
           msgs.push({ to: [m.id], title: "Foto del día", tag: "photo-" + ts,
             body: h === 21 ? (st ? `Te falta la foto de hoy. Lleváis ${st} días de racha` : "Te falta la foto de hoy")
-                           : `Última hora: sube la foto para no perder la racha de ${st} días` });
+                           : `Tienes hasta las 4:00 para subir la foto y no perder la racha de ${st} días` });
         }
       }
       // Cartas que ya se pueden abrir

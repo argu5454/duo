@@ -248,3 +248,5 @@ alter publication supabase_realtime add table
 -- cuentas atrás (9:00 hoy, 21:00 mañana) y cartas que ya se pueden abrir.
 -- places_kind: places.kind 'city' (ciudad, uso principal) | 'spot' (sitio concreto, otro color).
 -- countdowns_monthly: countdowns.monthly (mesversario el día 1 de cada mes). Mapas con teselas de OpenStreetMap.
+-- day_starts_at_4am: el «día de Dúo» va de 4:00 a 4:00 (private.today_es, photo_open, photo_status, messages.day).
+-- Lo hecho entre 0:00 y 4:00 del 2 dic se pasó al 1 dic. photo_visible usa el día de la fila de la foto.

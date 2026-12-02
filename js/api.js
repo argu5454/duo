@@ -84,7 +84,7 @@ async function supabaseApi() {
 
 /* ---------------- Modo de prueba ---------------- */
 function demoApi() {
-  const KEY = 'duo.demo.v3', ME = 'duo.demo.me';
+  const KEY = 'duo.demo.v4', ME = 'duo.demo.me';
   const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
   let db = ls.get(KEY, null);
@@ -101,7 +101,7 @@ function demoApi() {
     if (t === 'notes') return rows.filter((r) => r.from_id === m || (r.to_id === m && r.shown_on && r.shown_on <= todayStr()));
     return rows;
   };
-  const todayStr = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const todayStr = () => { const d = new Date(Date.now() - 4 * 36e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const FAKE = ['Nuestra canción', 'Te espero aquí', 'Luz de domingo', 'Contigo', 'Bailar en la cocina', 'Mil veces', 'Otoño en Burgos', 'Volver'].map((t, i) => ({ track_id: 'demo' + i, title: t, artists: 'Artista de ejemplo', image: null, url: 'https://open.spotify.com/' }));
   const matches = (row, match) => Object.entries(match).every(([k, v]) => row[k] === v);
   window.addEventListener('storage', (e) => { if (e.key === KEY) { db = ls.get(KEY, db); listeners.forEach((f) => f('*')); } });
@@ -144,7 +144,7 @@ function demoApi() {
     async photoStatus(day) {
       // Igual que en el servidor: abierta todo el día. Con ?ventana=abierta|antes|cerrada se fuerza para probar.
       const force = new URLSearchParams(location.search).get('ventana');
-      const [y, m, d] = day.split('-').map(Number), starts = new Date(y, m - 1, d, 0, 0), ends = new Date(y, m - 1, d + 1, 0, 0);
+      const [y, m, d] = day.split('-').map(Number), starts = new Date(y, m - 1, d, 4, 0), ends = new Date(y, m - 1, d + 1, 4, 0);
       const now = new Date();
       let state = now < starts ? 'antes' : now <= ends ? 'abierta' : 'cerrada';
       if (force) state = force;
@@ -161,7 +161,7 @@ function demoApi() {
       if (t === 'wish_reservations') defaults.by = m;
       if (t === 'daily_photos') { defaults.user_id = m; const n = (db[t] || []).filter((r) => r.user_id === m && r.day === row.day).length; if (n >= 2 || (row.attempt || 1) !== n + 1) throw new Error('Ya has repetido la foto de hoy'); }
       if (t === 'pokes') { defaults.from_id = m; defaults.at = now; }
-      if (t === 'messages') { defaults.from_id = m; const d = new Date(); defaults.day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
+      if (t === 'messages') { defaults.from_id = m; const d = new Date(Date.now() - 4 * 36e5); defaults.day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
       if (t === 'counter_events') { defaults.at = now; defaults.created_by = m; }
       if (t === 'counters') defaults.created_by = m;
       if (t === 'routines') defaults.start_at = now;
@@ -199,7 +199,7 @@ function demoApi() {
 
 function seed() {
   const D = 864e5, now = Date.now(), iso = (ms) => new Date(ms).toISOString();
-  const day = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const day = (ms) => { const d = new Date(ms - 4 * 36e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   return {
     members: [{ id: 'g', name: 'Guille', color: '#2c4a7a' }, { id: 'e', name: 'Eвa', color: '#c2185b' }],
     settings: [{ id: 1, invite_code: 'DEMO', both_color: '#7b1e2e', together_since: '2026-02-01' }],

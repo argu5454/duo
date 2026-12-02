@@ -7,7 +7,10 @@ const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const DAY = 864e5;
 const MES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const DIA = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
-const dn = (t) => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); };
+// El «día de Dúo» cambia a las 4:00: lo que pasa de madrugada cuenta para el día anterior
+const DAY_SHIFT = 4 * 36e5;
+const calDn = (t) => { const d = new Date(t); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); };
+const dn = (t) => calDn(new Date(t).getTime() - DAY_SHIFT);
 const dDate = (n) => { const u = new Date(n * DAY); return new Date(u.getUTCFullYear(), u.getUTCMonth(), u.getUTCDate(), 12); };
 const dayStr = (n) => { const d = dDate(n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 const strDn = (s) => { const [y, m, d] = s.split('-').map(Number); return dn(new Date(y, m - 1, d, 12)); };
@@ -326,7 +329,7 @@ function photoHeader(mine) {
   if (photoSt.state === 'antes') return 'Hoy, a hora sorpresa';
   if (photoSt.state === 'cerrada') return 'Cerrada hasta mañana';
   const left = Math.max(0, Date.parse(photoSt.ends) - Date.now()), hh = Math.floor(left / 36e5), mm = Math.floor(left % 36e5 / 6e4);
-  return `Tienes hasta las 00:00 · quedan ${hh ? hh + ' h ' : ''}${mm} min`;
+  return `Tienes hasta las ${photoSt.ends ? hhmm(photoSt.ends) : "04:00"} · quedan ${hh ? hh + ' h ' : ''}${mm} min`;
 }
 function suggestion() {
   const reps = S.todos.filter((t) => t.repeatable).map((t) => { const ms = S.todo_marks.filter((m) => m.todo_id === t.id); const last = ms.length ? Math.max(...ms.map((m) => Date.parse(m.at))) : null; return { t, last }; });
@@ -713,13 +716,13 @@ function vLettersCard() {
   if (!list.length) return '';
   return `<section class="card"><h2>Cartas para ti</h2><div class="stack" style="margin-top:10px">${list.map((l) => {
     const ready = l.unlock_kind === 'moment' || Date.parse(l.unlock_at) <= Date.now();
-    const when = l.unlock_kind === 'moment' ? `Ábrela ${String(l.moment).replace(/^C/, 'c')}` : ready ? 'Ya se puede abrir' : `Se abre el ${sd(dn(l.unlock_at))} · ${inDays(dn(l.unlock_at))}`;
+    const when = l.unlock_kind === 'moment' ? `Ábrela ${String(l.moment).replace(/^C/, 'c')}` : ready ? 'Ya se puede abrir' : `Se abre el ${sd(calDn(l.unlock_at))} · ${inDays(calDn(l.unlock_at))}`;
     return `<div class="letter${ready ? ' ready' : ''}"><span class="seal" aria-hidden="true">${ready && l.unlock_kind === 'date' ? '🔓' : '🔒'}</span><div class="tx"><b>${esc(l.title)}</b><div class="small mute b">De ${esc(nameOf(l.from_id))} · ${esc(when)}</div></div>${ready ? `<button class="btn" style="min-height:40px;padding:0 14px;flex:none" data-act="letterOpen" data-id="${esc(l.id)}">${l.unlock_kind === 'moment' ? 'Es el momento' : 'Abrir'}</button>` : ''}</div>`;
   }).join('')}</div></section>`;
 }
 function letterView(l, body) {
   openModal(`<article class="paper"><div class="small b mute">${l.from_id === me.id ? 'Tu carta para ' + esc(nameOf(l.to_id)) : 'De ' + esc(nameOf(l.from_id))} · ${esc(sd(dn(l.created_at)))}</div><h2 style="margin:6px 0 12px">${esc(l.title)}</h2><div class="pbody">${esc(body || '')}</div></article>
-    <p class="small mute b" style="margin:10px 0 0">${l.opened_at ? `Abierta el ${esc(sd(dn(l.opened_at)))}` : l.unlock_kind === 'moment' ? `Sin abrir · ${esc(l.moment)}` : `Sin abrir · se abre el ${esc(sd(dn(l.unlock_at)))}`}</p>
+    <p class="small mute b" style="margin:10px 0 0">${l.opened_at ? `Abierta el ${esc(sd(dn(l.opened_at)))}` : l.unlock_kind === 'moment' ? `Sin abrir · ${esc(l.moment)}` : `Sin abrir · se abre el ${esc(sd(calDn(l.unlock_at)))}`}</p>
     <div class="foot">${l.from_id === me.id && !l.opened_at ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button class="btn" data-close>Cerrar</button></div>`,
   dangerBtn(async () => { await api.remove('letters', { id: l.id }); S.letters = S.letters.filter((x) => x.id !== l.id); render(); toast('Carta borrada'); }));
 }
@@ -839,7 +842,7 @@ function openBuzon(tab = 'cartas') {
     const sent = S.letters.filter((l) => l.from_id === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
     const row = (l, sub) => `<button class="item" style="width:100%;text-align:left;font:inherit;color:inherit" data-act="letterRead" data-id="${esc(l.id)}"><span class="seal" aria-hidden="true">${l.opened_at ? '💌' : '🔒'}</span><div class="tx" style="flex:1;min-width:0"><b>${esc(l.title)}</b><div class="small mute b">${esc(sub)}</div></div></button>`;
     body = `<h3 class="bzh">Recibidas</h3><div class="stack">${rec.map((l) => row(l, `De ${nameOf(l.from_id)} · abierta el ${sd(dn(l.opened_at))}`)).join('') || '<p class="small mute">Las cartas que abras se quedan aquí para releerlas.</p>'}</div>
-      <h3 class="bzh">Enviadas</h3><div class="stack">${sent.map((l) => row(l, l.opened_at ? `Abierta el ${sd(dn(l.opened_at))}` : l.unlock_kind === 'moment' ? `Sin abrir · ${l.moment}` : `Sin abrir · se abre el ${sd(dn(l.unlock_at))}`)).join('') || '<p class="small mute">Aún no has escrito ninguna.</p>'}</div>`;
+      <h3 class="bzh">Enviadas</h3><div class="stack">${sent.map((l) => row(l, l.opened_at ? `Abierta el ${sd(dn(l.opened_at))}` : l.unlock_kind === 'moment' ? `Sin abrir · ${l.moment}` : `Sin abrir · se abre el ${sd(calDn(l.unlock_at))}`)).join('') || '<p class="small mute">Aún no has escrito ninguna.</p>'}</div>`;
   } else if (tab === 'notas') {
     const ts = dayStr(today());
     const rec = S.notes.filter((n) => n.to_id === me.id && n.shown_on && n.shown_on <= ts).sort((a, b) => b.shown_on.localeCompare(a.shown_on));
