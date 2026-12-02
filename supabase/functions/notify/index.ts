@@ -148,19 +148,28 @@ Deno.serve(async (req) => {
         await sb.from("letters").update({ ready_notified: true }).eq("id", l.id);
       }
       if (h === 9) {
-        // Notas escondidas del día: primero las programadas para hoy; si no, una al azar del bote
-        const { data: pend } = await sb.from("notes").select("id,from_id,to_id,show_on").is("shown_on", null);
-        const { data: todayNotes } = await sb.from("notes").select("from_id,to_id").eq("shown_on", ts);
+        // Notas escondidas del día: primero las programadas para hoy; si no, una al azar del bote.
+        // Si el bote se ha acabado, vuelve a salir una ya leída (que no haya salido en los últimos 45 días).
+        const { data: all } = await sb.from("notes").select("id,from_id,to_id,body,show_on,shown_on");
+        const notes = all || [];
         const pairs = new Map<string, { from: string; to: string }>();
-        for (const n of pend || []) pairs.set(n.from_id + ">" + n.to_id, { from: n.from_id, to: n.to_id });
+        for (const n of notes) pairs.set(n.from_id + ">" + n.to_id, { from: n.from_id, to: n.to_id });
         for (const { from, to } of pairs.values()) {
-          if ((todayNotes || []).some((n) => n.from_id === from && n.to_id === to)) continue;
-          const mine = (pend || []).filter((n) => n.from_id === from && n.to_id === to);
+          const pair = notes.filter((n) => n.from_id === from && n.to_id === to);
+          if (pair.some((n) => n.shown_on === ts)) continue;
+          const mine = pair.filter((n) => !n.shown_on);
           let pick = mine.filter((n) => n.show_on && n.show_on <= ts).map((n) => n.id);
           if (!pick.length) { const pool = mine.filter((n) => !n.show_on); if (pool.length) pick = [pool[Math.floor(Math.random() * pool.length)].id]; }
-          if (!pick.length) continue;
-          await sb.from("notes").update({ shown_on: ts }).in("id", pick);
-          msgs.push({ to: [to], title: "Una nota para ti", tag: "note", url: APP_URL + "#hoy", body: `${name(from)} te ha dejado una nota. Ábrela 💌` });
+          if (pick.length) {
+            await sb.from("notes").update({ shown_on: ts }).in("id", pick);
+            msgs.push({ to: [to], title: "Una nota para ti", tag: "note", url: APP_URL + "#hoy", body: `${name(from)} te ha dejado una nota. Ábrela 💌` });
+            continue;
+          }
+          const used = pair.filter((n) => !n.show_on && n.shown_on);
+          if (!used.length) continue;
+          const recent = new Set(used.filter((n) => strDn(n.shown_on) > today - 45).map((n) => n.body));
+          const cand = used.filter((n) => !recent.has(n.body)), src = (cand.length ? cand : used)[Math.floor(Math.random() * (cand.length || used.length))];
+          await sb.from("notes").insert({ from_id: from, to_id: to, body: src.body, shown_on: ts }); // el aviso lo manda el disparador
         }
         // Fechas redondas desde que estáis juntos
         const { data: st } = await sb.from("settings").select("together_since").eq("id", 1).single();
