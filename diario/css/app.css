@@ -234,3 +234,10 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 .embed{display:block;width:100%;max-width:330px;aspect-ratio:9/16;max-height:62vh;margin:4px auto 0;border:0;border-radius:16px;background:#111}
 .embed.yt{aspect-ratio:16/9;max-width:100%}
 .fdot{display:inline-block;width:12px;height:12px;border-radius:50%;margin-right:6px;vertical-align:-1px;border:1px solid var(--line)}
+
+/* Comparar */
+.cbar{display:grid;grid-template-columns:70px 1fr auto;align-items:center;gap:8px;margin-top:10px}
+.cbar .nm{font-size:13px;font-weight:900;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cbar .t{height:14px;border-radius:999px;background:var(--soft);overflow:hidden}
+.cbar .t span{display:block;height:100%;border-radius:999px;min-width:4px}
+.cbar b{font-size:14px;color:var(--pinkInk);white-space:nowrap}

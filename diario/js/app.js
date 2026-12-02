@@ -1,8 +1,9 @@
 // Pétalo · diario de cada uno, compartiendo lo que cada uno elija.
 import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
+import { compareRange, fmtCmp, CMP } from '../../js/compara.js';
 
-const VERSION = '2026.12.03-3';
+const VERSION = '2026.12.03-4';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -435,8 +436,26 @@ function vYear(uid) {
 /* ---------------- pareja ---------------- */
 function vOtro() {
   if (!partner) return '<div class="card empty">Cuando tu pareja entre en Dúo, aquí verás lo que comparta de su diario.</div>';
-  const seg = `<div class="seg"><button data-act="pmode" data-v="dia" aria-pressed="${ui.pmode === 'dia'}">Día</button><button data-act="pmode" data-v="mes" aria-pressed="${ui.pmode === 'mes'}">Mes</button><button data-act="pmode" data-v="ano" aria-pressed="${ui.pmode === 'ano'}">Año</button></div>`;
-  return seg + (ui.pmode === 'dia' ? vDayRead(partner.id, today() + ui.pday) : ui.pmode === 'mes' ? vMonth(partner.id) : vYear(partner.id));
+  const seg = `<div class="seg"><button data-act="pmode" data-v="dia" aria-pressed="${ui.pmode === 'dia'}">Día</button><button data-act="pmode" data-v="mes" aria-pressed="${ui.pmode === 'mes'}">Mes</button><button data-act="pmode" data-v="ano" aria-pressed="${ui.pmode === 'ano'}">Año</button><button data-act="pmode" data-v="cmp" aria-pressed="${ui.pmode === 'cmp'}">⚖️ Comparar</button></div>`;
+  return seg + (ui.pmode === 'dia' ? vDayRead(partner.id, today() + ui.pday) : ui.pmode === 'mes' ? vMonth(partner.id) : ui.pmode === 'cmp' ? vCompare() : vYear(partner.id));
+}
+const colorOfM = (uid) => (S.members.find((m) => m.id === uid) || {}).color || '#c9577f';
+function vCompare() {
+  const off = ui.cmonth || 0, { first, a, b } = monthRange(off), ids = [me.id, partner.id], names = ['Tú', partner.name];
+  const rows = compareRange({ entries: S.journal_entries, ids, from: a, to: Math.min(b, today()), moods: S.moods });
+  const shown = rows.filter((r) => r.both), wins = [0, 0]; for (const r of shown) if (r.win != null) wins[r.win]++;
+  const head = `<div class="dayhead"><div><div class="d">${cap(MES[first.getMonth()])}</div><div class="sub">${first.getFullYear()} · tú y ${esc(partner.name)}</div></div><div class="nav2"><button class="btn2 sq" data-act="cmpPrev" aria-label="Mes anterior">‹</button><button class="btn2 sq" data-act="cmpNext" aria-label="Mes siguiente" ${off >= 0 ? 'disabled' : ''}>›</button></div></div>`;
+  const ps = settingsOf(partner.id).share || {}, ms = mySettings()?.share || {};
+  const theyHide = [...new Set(CMP.filter((c) => isOn(c[1]) && !ps[c[1]]).map((c) => TR[c[1]] ? TR[c[1]][2] : c[2]))];
+  const iHide = [...new Set(CMP.filter((c) => isOn(c[1]) && !ms[c[1]]).map((c) => TR[c[1]] ? TR[c[1]][2] : c[2]))];
+  const card = (r) => { const mx = Math.max(...r.vals.map((v) => v || 0)) || 1; return `<section class="card"><div class="row sb"><h2>${r.emoji} ${esc(r.label)}</h2><span class="small mute b">${r.key === 'mood' ? 'en el mes' : r.agg === 'sum' ? 'total del mes' : 'media diaria'}</span></div>
+    ${ids.map((uid, i) => `<div class="cbar"><span class="nm">${esc(names[i])}</span><span class="t"><span style="width:${Math.round((r.vals[i] || 0) / mx * 100)}%;background:${esc(colorOfM(uid))}"></span></span><b>${esc(fmtCmp(r.key, r.vals[i]))}${r.win === i ? ' 👑' : ''}</b></div>`).join('')}
+    <p class="small mute" style="margin:6px 0 0">${r.win == null ? 'Empate' : `Gana ${r.win === 0 ? 'tú' : esc(partner.name)}`} · ${r.better === 'hi' ? 'cuanto más, mejor' : 'cuanto menos, mejor'}</p></section>`; };
+  return `${head}
+    ${shown.length ? `<section class="card" style="margin-bottom:14px;text-align:center"><p class="b" style="margin:0;font-size:18px">Tú ${wins[0]} · ${wins[1]} ${esc(partner.name)}</p><p class="small mute b" style="margin:4px 0 0">${wins[0] === wins[1] ? 'Vais empate' : `Este mes va ganando ${wins[0] > wins[1] ? 'tú' : esc(partner.name)}`}</p></section>` : ''}
+    ${shown.length ? `<div class="grid two">${shown.map(card).join('')}</div>` : '<div class="card empty">Aún no hay nada que comparar este mes.</div>'}
+    ${theyHide.length ? `<p class="small mute b" style="margin:16px 0 0">${esc(partner.name)} no comparte: ${esc(theyHide.join(', ').toLowerCase())}. Si quiere, lo puede activar en sus Ajustes › «Qué ve…».</p>` : ''}
+    ${iHide.length ? `<p class="small mute b" style="margin:8px 0 0">Para que ${esc(partner.name)} vea la comparativa contigo, tendrías que compartir: ${esc(iHide.join(', ').toLowerCase())} (<a href="#ajustes" style="color:var(--pinkInk)">Ajustes</a>).</p>` : ''}`;
 }
 
 /* ---------------- ajustes ---------------- */
@@ -756,6 +775,8 @@ const ACTIONS = {
   fEdit: (el) => { const f = S.journal_folders.find((x) => x.id === el.dataset.id); if (f) folderForm(f); },
   vAdd: (el) => addVideo(el.dataset.f || null),
   vOpen: (el) => { const v = S.journal_saves.find((x) => x.id === el.dataset.id); if (v) openVideo(v); },
+  cmpPrev: () => { ui.cmonth = (ui.cmonth || 0) - 1; render(); },
+  cmpNext: () => { ui.cmonth = Math.min(0, (ui.cmonth || 0) + 1); render(); },
   cDone: (el) => { const ds = curDs(), k = el.dataset.k, d = { ...dataOf(me.id, ds, k) }, v = el.dataset.v === '1'; d.done = d.done === v ? null : v; saveEntry(k, ds, d); render(); },
   cNew: (el) => customForm(null, el.dataset.u),
   cEdit: (el) => { const c = S.journal_custom.find((x) => x.id === el.dataset.id); if (c) customForm(c); },

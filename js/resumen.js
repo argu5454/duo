@@ -26,6 +26,8 @@ async function thumb(url, px = 360) {
   return c.toDataURL('image/jpeg', 0.74);
 }
 
+import { compareRange, fmtCmp } from './compara.js';
+
 export async function buildMonthPdf(C, year, month, onStep = () => {}) {
   onStep('Cargando…');
   const { jsPDF, r, b } = await load();
@@ -122,6 +124,33 @@ export async function buildMonthPdf(C, year, month, onStep = () => {}) {
     font(8, false, MUTE); doc.text(`Izquierda: ${who(people[0].id)}${people[1] ? ' · derecha: ' + who(people[1].id) : ''}`, W - M, y + 2.6, { align: 'right' });
     y += 7;
   } else empty('Este mes no se marcó el ánimo.');
+
+  // Comparativa de Pétalo: solo lo que los dos compartís
+  if (C.journal && people.length === 2) {
+    const sh = (uid) => (C.journal.settings.find((x) => x.user_id === uid) || {}).share || {};
+    const allowed = (kind) => !!(sh(ids[0])[kind] && sh(ids[1])[kind]);
+    const rows = compareRange({ entries: C.journal.entries, ids, from: start, to: end, allowed, moods: S.moods }).filter((r) => r.both);
+    section('Pétalo: cara a cara', 'solo lo que compartís los dos');
+    if (rows.length) {
+      const wins = [0, 0]; for (const r of rows) if (r.win != null) wins[r.win]++;
+      para(`${who(ids[0])} ${wins[0]} · ${wins[1]} ${who(ids[1])}${wins[0] === wins[1] ? ' — empate' : ` — gana ${who(ids[wins[0] > wins[1] ? 0 : 1])}`}`, 11.5, WINE, true); y += 1;
+      for (const r of rows) {
+        ensure(19);
+        font(10.5, true, INK); doc.text(r.label, M, y + 4);
+        font(8.5, false, MUTE); doc.text(`${r.key === 'mood' ? 'en el mes' : r.agg === 'sum' ? 'total del mes' : 'media diaria'} · ${r.better === 'hi' ? 'más es mejor' : 'menos es mejor'}`, W - M, y + 4, { align: 'right' });
+        y += 6;
+        const mx = Math.max(...r.vals.map((v) => v || 0)) || 1, bx = M + 26, bwid = CW - 26 - 34;
+        ids.forEach((uid, i) => {
+          font(9, true, rgb(C.colorOf(uid))); doc.text(who(uid), M, y + 3.6);
+          doc.setFillColor(...SOFT); doc.roundedRect(bx, y, bwid, 4.6, 2, 2, 'F');
+          doc.setFillColor(...rgb(C.colorOf(uid))); doc.roundedRect(bx, y, Math.max(2, bwid * (r.vals[i] || 0) / mx), 4.6, 2, 2, 'F');
+          font(9, r.win === i, r.win === i ? WINE : INK); doc.text(`${fmtCmp(r.key, r.vals[i])}${r.win === i ? '  (gana)' : ''}`, bx + bwid + 3, y + 3.6);
+          y += 6;
+        });
+        y += 1.5;
+      }
+    } else empty('Para que salga aquí, los dos tenéis que compartir lo mismo en Pétalo (Ajustes › «Qué ve…»).');
+  }
 
   // Sitios y momentos
   section('Sitios', `${plural(S.places.filter((p) => p.kind !== 'spot').length, 'ciudad', 'ciudades')} juntos en total`);

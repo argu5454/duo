@@ -668,7 +668,9 @@ async function downloadMonth(v) {
   try {
     const { buildMonthPdf } = await import('./resumen.js');
     await loadUrls();
-    const blob = await buildMonthPdf(pdfCtx(), y, m, (t) => { const e = $('#pdfSt'); if (e) e.textContent = t; });
+    const C = pdfCtx();
+    try { const [entries, settings] = await Promise.all([api.loadTable('journal_entries'), api.loadTable('journal_settings')]); C.journal = { entries, settings }; } catch { C.journal = null; }
+    const blob = await buildMonthPdf(C, y, m, (t) => { const e = $('#pdfSt'); if (e) e.textContent = t; });
     const name = `Duo-${y}-${String(m + 1).padStart(2, '0')}-${MES[m]}.pdf`, file = new File([blob], name, { type: 'application/pdf' });
     const st = $('#pdfSt'), go = $('#pdfGo'); if (!st || !go) return;
     st.textContent = `Listo (${Math.max(1, Math.round(blob.size / 1024))} KB). Pulsa Descargar para guardarlo.`; go.disabled = false;
