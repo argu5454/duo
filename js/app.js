@@ -289,7 +289,7 @@ function vHoy() {
   const T = together();
   return `
   <div class="top"><div><h1>Hola, ${esc(me.name)}</h1><p>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}</p></div>
-    <div class="row"><span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span>${T ? `<button class="pill" data-act="juntos" title="Juntos desde el ${esc(fullDate(T.s0))}" aria-label="Juntos desde hace ${T.days} días">💞 ${T.days} días</button>` : ''}
+    <div class="row"><span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span>${T ? `<button class="pill" data-act="juntos" title="Juntos desde el ${esc(fullDate(T.s0))}" aria-label="Juntos desde hace ${T.days} días">💞 ${T.days} días</button>` : ''}<a class="pill" href="diario/${api.mode === 'demo' ? '?demo&' : '?'}desde=duo" title="Pétalo, tu diario" style="text-decoration:none;color:inherit">🌸 Diario</a>
     <button class="btn2 gear" data-act="settings" aria-label="Ajustes">${svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')}Ajustes</button></div></div>
   ${installHint()}
   <div class="grid">
@@ -1749,6 +1749,9 @@ function openSettings() {
     <div class="row"><label class="btn2" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;cursor:pointer">Elegir imagen<input type="file" accept="image/*" id="bgFile" hidden></label>
       ${LS.get('duo.bg', null) ? '<button type="button" class="btn2" data-act="bgOff">Quitar fondo</button>' : ''}</div>
     ${LS.get('duo.bg', null) ? `<label class="f" for="bgOp">Intensidad del fondo</label><input id="bgOp" type="range" min="0.1" max="0.9" step="0.05" value="${LS.get('duo.bgop', 0.35)}" style="width:100%">` : ''}
+    <h2 style="font-size:18px;margin-top:18px">🌸 Pétalo, tu diario</h2>
+    <p class="small mute" style="margin:4px 0 8px">Se abre aquí mismo, dentro de Dúo, con tu misma cuenta. Para volver, pulsa «Volver a Dúo».</p>
+    <a class="btn2" href="diario/?desde=duo" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;text-decoration:none">Abrir Pétalo</a>
     <h2 style="font-size:18px;margin-top:18px">Spotify</h2>
     <div class="row">${spOf(me.id)?.connected ? '<span class="b" style="color:var(--ok)">Conectado</span><button type="button" class="btn2" data-act="spOff">Desconectar</button>' : '<span class="mute b">Sin conectar</span><button type="button" class="btn" data-act="spConnect">Conectar mi Spotify</button>'}</div>
     ${spOf(me.id)?.connected ? `<div class="row" style="margin-top:10px;justify-content:space-between;flex-wrap:nowrap"><span class="small b">Canciones dedicadas a: <span class="mute">${esc(spOf(me.id)?.playlist_name || 'ninguna lista')}</span></span><button type="button" class="btn2" data-act="plPick">Elegir lista</button></div>` : ''}
