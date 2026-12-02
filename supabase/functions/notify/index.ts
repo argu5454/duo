@@ -42,7 +42,8 @@ function win(r: Routine, d: number, o = 0) {
 }
 
 const MOODS: Record<string, string> = { genial: "😄 genial", bien: "🙂 bien", normal: "😐 normal", cansado: "😴 cansad@", regular: "😕 regular", mal: "😢 mal" };
-const fmtDate = (s: string) => { const [y, m, d] = s.slice(0, 10).split("-").map(Number); return `${d} de ${["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"][m - 1]}`; };
+const MESES = ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"];
+const fmtDate = (s: string) => { const [, m, d] = s.slice(0, 10).split("-").map(Number); return `${d} de ${MESES[m - 1]}`; };
 
 /* ---------- envío ---------- */
 type Msg = { to: string[]; title: string; body: string; tag: string; url?: string };
@@ -115,7 +116,9 @@ Deno.serve(async (req) => {
         body: `${name(rec.owner)} ha añadido algo a su lista: ${String(rec.title || "").slice(0, 60)}` });
     } else if (body.type === "mood") {
       const m = MOODS[rec.mood] || rec.mood;
-      msgs.push({ to: others(rec.user_id), title: "Cómo está hoy", tag: "mood-" + rec.user_id, url: APP_URL + "#hoy",
+      // Si cambia varias veces seguidas, solo se avisa una vez cada 15 minutos
+      const { data: prevM } = await sb.from("moods").select("at").eq("user_id", rec.user_id).lt("at", rec.at).order("at", { ascending: false }).limit(1);
+      if (!(prevM && prevM[0] && Date.parse(rec.at) - Date.parse(prevM[0].at) < 15 * 60_000)) msgs.push({ to: others(rec.user_id), title: "Cómo está hoy", tag: "mood-" + rec.user_id, url: APP_URL + "#hoy",
         body: `${name(rec.user_id)} está ${m.replace("@", /[aа]$/i.test(name(rec.user_id)) ? "a" : "o")} hoy${rec.note ? ": " + String(rec.note).slice(0, 80) : ""}` });
     } else if (body.type === "letter") {
       msgs.push({ to: [rec.to_id], title: "Una carta con candado", tag: "letter-" + rec.id, url: APP_URL + "#hoy",
@@ -179,6 +182,7 @@ Deno.serve(async (req) => {
           let txt = "";
           if (days > 0 && t0.getUTCDate() === a.getUTCDate() && months > 0) txt = months % 12 === 0 ? `Hoy hacéis ${months / 12} ${months === 12 ? "año" : "años"} juntos 💞` : `Hoy hacéis ${months} ${months === 1 ? "mes" : "meses"} juntos`;
           else if (days > 0 && days % 100 === 0) txt = `Hoy hacéis ${days} días juntos`;
+          if (t0.getUTCDate() === 1) { const pm = MESES[(t0.getUTCMonth() + 11) % 12]; txt = txt ? `${txt}. Ya tenéis el resumen de ${pm} 📄` : `Ya tenéis el resumen de ${pm} en Dúo 📄`; }
           if (txt) msgs.push({ to: ms.map((m) => m.id), title: "Juntos", body: txt, tag: "together", url: APP_URL + "#hoy" });
         }
       }

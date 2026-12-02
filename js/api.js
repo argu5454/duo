@@ -6,7 +6,7 @@ export const TABLES = ['members', 'settings', 'routines', 'routine_marks', 'todo
   'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes'];
 
 const keyOf = (t, row) => t === 'wish_reservations' ? `${row.wish_id}|${row.by}`
-  : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : t === 'moods' ? `${row.user_id}|${row.day}` : row.id;
+  : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : row.id;
 
 export async function createApi() {
   const demo = new URLSearchParams(location.search).has('demo');
@@ -52,7 +52,7 @@ async function supabaseApi() {
       if (t === 'messages') q = q.order('created_at', { ascending: false }).limit(3000);
       if (t === 'counter_events') q = q.order('at', { ascending: false }).limit(10000);
       if (t === 'spotify_history') q = q.order('played_at', { ascending: false }).limit(3000);
-      if (t === 'moods') q = q.order('day', { ascending: false }).limit(1500);
+      if (t === 'moods') q = q.order('at', { ascending: false }).limit(4000);
       if (t === 'songs') q = q.order('created_at', { ascending: false }).limit(500);
       return ok(await q) || [];
     },
@@ -84,7 +84,7 @@ async function supabaseApi() {
 
 /* ---------------- Modo de prueba ---------------- */
 function demoApi() {
-  const KEY = 'duo.demo.v4', ME = 'duo.demo.me';
+  const KEY = 'duo.demo.v5', ME = 'duo.demo.me';
   const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
   let db = ls.get(KEY, null);
@@ -167,6 +167,7 @@ function demoApi() {
       if (t === 'routines') defaults.start_at = now;
       if (['countdowns', 'places', 'moments'].includes(t)) defaults.created_by = m;
       if (t === 'notes') defaults.from_id = m;
+      if (t === 'moods') { defaults.at = now; defaults.user_id = m; }
       if (t === 'songs') defaults.from_id = m;
       const full = { ...defaults, ...row };
       (db[t] = db[t] || []).push(full); save(t); return { ...full };
@@ -251,8 +252,9 @@ function seed() {
       { id: 'mm3', from_id: 'e', body: 'Buenos días ☀️', day: day(now), created_at: iso(now - 36e5) }
     ],
     moods: [0, 1, 2, 3, 5, 6, 8, 9, 12].flatMap((k, i) => [
-      { user_id: 'g', day: day(now - (k + 1) * D), mood: ['genial', 'bien', 'normal', 'cansado', 'bien'][i % 5], at: iso(now - (k + 1) * D) },
-      { user_id: 'e', day: day(now - k * D), mood: ['bien', 'regular', 'genial', 'cansado', 'mal', 'bien'][i % 6], note: k === 0 ? 'Mucho trabajo hoy' : null, at: iso(now - k * D) }]),
+      { id: 'mx' + i, user_id: 'e', day: day(now - k * D), mood: ['genial', 'cansado', 'bien'][i % 3], at: iso(now - k * D - 5 * 36e5) },
+      { id: 'mg' + i, user_id: 'g', day: day(now - (k + 1) * D), mood: ['genial', 'bien', 'normal', 'cansado', 'bien'][i % 5], at: iso(now - (k + 1) * D) },
+      { id: 'me' + i, user_id: 'e', day: day(now - k * D), mood: ['bien', 'regular', 'genial', 'cansado', 'mal', 'bien'][i % 6], note: k === 0 ? 'Mucho trabajo hoy' : null, at: iso(now - k * D) }]),
     countdowns: [
       { id: 'cd0', title: 'Nuestro mesversario', date: '2026-02-01', yearly: false, monthly: true, icon: '💗', created_at: iso(now) },
       { id: 'cd1', title: 'Nuestro aniversario', date: '2026-02-01', yearly: true, icon: '💞', created_at: iso(now) },

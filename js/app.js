@@ -292,6 +292,7 @@ function vHoy() {
   ${installHint()}
   <div class="grid">
     ${pushCard()}
+    ${vResumenCard()}
     ${vLettersCard()}
     ${vMoodCard()}
     <section class="card">
@@ -446,9 +447,10 @@ function vPelis() {
 
 /* ================= RECUERDOS ================= */
 function vRecuerdos() {
-  const seg = `<div class="seg" role="group" aria-label="Sección"><button data-act="recTab" data-v="chat" aria-pressed="${ui.rec === 'chat'}">Chat</button><button data-act="recTab" data-v="rec" aria-pressed="${ui.rec === 'rec'}">Recuerdos</button><button data-act="recTab" data-v="mus" aria-pressed="${ui.rec === 'mus'}">Música</button></div>`;
+  const seg = `<div class="seg" role="group" aria-label="Sección"><button data-act="recTab" data-v="chat" aria-pressed="${ui.rec === 'chat'}">Chat</button><button data-act="recTab" data-v="rec" aria-pressed="${ui.rec === 'rec'}">Recuerdos</button><button data-act="recTab" data-v="mus" aria-pressed="${ui.rec === 'mus'}">Música</button><button data-act="recTab" data-v="animo" aria-pressed="${ui.rec === 'animo'}">Ánimo</button></div>`;
   if (ui.rec === 'chat') return `<div class="top"><div><h1>Recuerdos</h1></div></div>${seg}${vChat()}`;
   if (ui.rec === 'mus') return `<div class="top"><div><h1>Recuerdos</h1></div></div>${seg}${vMusica()}`;
+  if (ui.rec === 'animo') return `<div class="top"><div><h1>Recuerdos</h1></div></div>${seg}${vAnimo()}`;
   return vRecuerdosMain(seg);
 }
 function vRecuerdosMain(seg) {
@@ -473,6 +475,7 @@ function vRecuerdosMain(seg) {
         <div><div class="n">${photos}</div><div class="l">fotos</div></div><div><div class="n">${planes}</div><div class="l">planes hechos</div></div>
         <div><div class="n">${pelis}</div><div class="l">pelis</div></div><div><div class="n">${streak()}</div><div class="l">días de racha</div></div></div></section>
     ${yearAgo.length ? `<section class="card"><h2>Hace un año</h2><div class="mini" style="margin-top:10px">${yearAgo.map((p) => photoBox(p, nameOf(p.user_id))).join('')}</div></section>` : ''}
+    <section class="card"><h2>Resúmenes del mes</h2><p class="small mute" style="margin:4px 0 10px">Cada día 1 sale el del mes anterior. Puedes descargar cualquiera en PDF.</p><div class="stack">${summaryMonths().map(([y, m, cur]) => `<button class="item" style="width:100%;text-align:left;font:inherit;color:inherit" data-act="pdf" data-v="${y}-${m}"><span aria-hidden="true" style="font-size:20px">📄</span><div class="tx"><b>${MES[m][0].toUpperCase() + MES[m].slice(1)} ${y}</b><div class="small mute b">${cur ? 'Hasta hoy' : 'Mes completo'}</div></div><span class="small b" style="color:var(--wineInk);padding-right:8px">PDF</span></button>`).join('') || '<p class="small mute">Todavía no hay nada que resumir.</p>'}</div></section>
   </div>
   <div class="row" style="justify-content:space-between;margin:20px 0 10px"><h2 style="font-size:19px">Fotos del día</h2><span class="small mute b">${esc(me.name)}${partner ? ' · ' + esc(partner.name) : ''}</span></div>
   <div class="days">${shown.length ? shown.map((k) => { const n = strDn(k), dd = dDate(n); return `<div class="dayrow"><div style="text-align:center;line-height:1.1"><div style="font-size:19px;font-weight:900">${dd.getDate()}</div><div class="small mute b">${DIA[dd.getDay()]}${dd.getFullYear() !== d.getFullYear() ? ' ' + dd.getFullYear() : ''}</div><div class="small mute">${MES[dd.getMonth()].slice(0, 3)}</div></div>
@@ -563,34 +566,41 @@ const MOODS = [['genial', '😄', 'Genial', '#2e9d5b'], ['bien', '🙂', 'Bien',
 const moodInfo = (k) => MOODS.find((m) => m[0] === k);
 const fem = (id) => /[aа]$/i.test(nameOf(id));
 const moodLabel = (k, id) => { const m = moodInfo(k); return m ? m[2].replace('@', fem(id) ? 'a' : 'o') : k; };
-const moodOf = (id, ds) => S.moods.find((x) => x.user_id === id && x.day === ds);
+const moodsOf = (id, ds) => S.moods.filter((x) => x.user_id === id && x.day === ds).sort((a, b) => a.at.localeCompare(b.at));
+const moodOf = (id, ds) => moodsOf(id, ds).slice(-1)[0];
+const moodChips = (list) => list.map((x) => `<span class="mchip" title="${esc(moodLabel(x.mood, x.user_id))}${x.note ? ': ' + esc(x.note) : ''}"><i aria-hidden="true">${moodInfo(x.mood)?.[1] || '•'}</i>${hhmm(x.at)}</span>`).join('');
 const fullDate = (n) => { const d = dDate(n); return `${d.getDate()} de ${MES[d.getMonth()]} de ${d.getFullYear()}`; };
 const shortDate = (s) => { const n = strDn(s), d = dDate(n); return `${d.getDate()} ${MES[d.getMonth()].slice(0, 3)} ${d.getFullYear()}`; };
 const plural = (n, a, b) => `${n} ${n === 1 ? a : b}`;
 const inDays = (n) => { const k = n - today(); return k === 0 ? 'hoy' : k === 1 ? 'mañana' : k === -1 ? 'ayer' : k > 0 ? `en ${k} días` : `hace ${-k} días`; };
 const localMidnightIso = (ds) => { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d, 0, 0, 0).toISOString(); };
 
-/* ---------- ánimo ---------- */
+/* ---------- ánimo (se guarda cada cambio con su hora) ---------- */
 function vMoodCard() {
-  const ts = dayStr(today()), mine = moodOf(me.id, ts), theirs = partner && moodOf(partner.id, ts);
-  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>¿Cómo estás hoy?</h2><button class="lnk" data-act="moodCal">Calendario</button></div>
-  <div class="moods" role="group" aria-label="Tu ánimo de hoy">${MOODS.map(([k, e]) => `<button data-act="mood" data-v="${k}" aria-pressed="${mine?.mood === k}"><span aria-hidden="true">${e}</span><small>${esc(moodLabel(k, me.id))}</small></button>`).join('')}</div>
-  ${mine ? `<button class="lnk small" style="margin-top:4px" data-act="moodNote">${mine.note ? '«' + esc(mine.note) + '» · cambiar' : 'Añadir por qué (opcional)'}</button>` : ''}
-  ${partner ? `<div class="mrow">${theirs ? `<span class="em" aria-hidden="true">${moodInfo(theirs.mood)?.[1] || '•'}</span><div><b>${esc(partner.name)} está ${esc(moodLabel(theirs.mood, partner.id).toLowerCase())}</b>${theirs.note ? `<div class="small mute">«${esc(theirs.note)}»</div>` : ''}</div>` : `<span class="em" aria-hidden="true">·</span><div class="small mute b">${esc(partner.name)} aún no ha dicho cómo está hoy</div>`}</div>` : ''}
+  const ts = dayStr(today()), mineList = moodsOf(me.id, ts), mine = mineList.slice(-1)[0];
+  const theirList = partner ? moodsOf(partner.id, ts) : [], theirs = theirList.slice(-1)[0];
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>¿Cómo estás ahora?</h2><button class="lnk" data-act="moodCal">Calendario</button></div>
+  <div class="moods" role="group" aria-label="Cómo estás ahora">${MOODS.map(([k, e]) => `<button data-act="mood" data-v="${k}" aria-pressed="${mine?.mood === k}"><span aria-hidden="true">${e}</span><small>${esc(moodLabel(k, me.id))}</small></button>`).join('')}</div>
+  ${mine ? `<div class="row" style="justify-content:space-between;margin-top:6px;gap:6px"><div class="mchips"><span class="small b mute">Hoy:</span>${moodChips(mineList)}</div><button class="lnk small" data-act="moodNote">${mine.note ? '«' + esc(mine.note) + '»' : 'Añadir por qué'}</button></div>` : '<p class="small mute" style="margin:6px 0 0">Púlsalo cada vez que cambies: se guarda con la hora.</p>'}
+  ${partner ? `<div class="mrow">${theirs ? `<span class="em" aria-hidden="true">${moodInfo(theirs.mood)?.[1] || '•'}</span><div style="flex:1;min-width:0"><b>${esc(partner.name)} está ${esc(moodLabel(theirs.mood, partner.id).toLowerCase())}</b> <span class="small mute b">desde las ${hhmm(theirs.at)}</span>${theirs.note ? `<div class="small mute">«${esc(theirs.note)}»</div>` : ''}${theirList.length > 1 ? `<div class="mchips" style="margin-top:4px">${moodChips(theirList)}</div>` : ''}</div>` : `<span class="em" aria-hidden="true">·</span><div class="small mute b">${esc(partner.name)} aún no ha dicho cómo está hoy</div>`}</div>` : ''}
   </section>`;
 }
 async function setMood(k) {
   const ts = dayStr(today()), cur = moodOf(me.id, ts);
   if (cur && cur.mood === k) return;
-  const row = await api.upsert('moods', { user_id: me.id, day: ts, mood: k, note: cur?.note ?? null });
-  S.moods = S.moods.filter((x) => !(x.user_id === me.id && x.day === ts)); S.moods.unshift(row); render();
+  const row = await api.insert('moods', { user_id: me.id, day: ts, mood: k });
+  S.moods.unshift(row); render();
 }
 function moodNoteForm() {
   const ts = dayStr(today()), cur = moodOf(me.id, ts); if (!cur) return;
-  openModal(`<form id="fMo"><h2>¿Por qué?</h2><input class="f" id="moN" maxlength="140" value="${esc(cur.note || '')}" placeholder="Mucho trabajo, he dormido fatal, ¡me han dado una buena noticia!…">
+  openModal(`<form id="fMo"><h2>¿Por qué estás ${esc(moodLabel(cur.mood, me.id).toLowerCase())}?</h2><p class="small mute b" style="margin:0 0 6px">Desde las ${hhmm(cur.at)}</p><input class="f" id="moN" maxlength="140" value="${esc(cur.note || '')}" placeholder="Mucho trabajo, he dormido fatal, ¡una buena noticia!…">
     <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, () => {
-    $('#fMo').onsubmit = async (e) => { e.preventDefault(); const note = $('#moN').value.trim().slice(0, 140) || null; try { await api.update('moods', { user_id: me.id, day: ts }, { note }); cur.note = note; closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
+    $('#fMo').onsubmit = async (e) => { e.preventDefault(); const note = $('#moN').value.trim().slice(0, 140) || null; try { await api.update('moods', { id: cur.id }, { note }); cur.note = note; closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
   });
+}
+function moodDayDetail(ds) {
+  const people = [me, partner].filter(Boolean), n = strDn(ds), d = dDate(n);
+  return `<div class="small b" style="margin-bottom:6px">${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}</div>${people.map((p) => { const l = moodsOf(p.id, ds); return `<div class="row" style="gap:8px;margin-bottom:6px;flex-wrap:nowrap;align-items:flex-start"><b style="color:${colorOf(p.id)};min-width:48px">${p.id === me.id ? 'Tú' : esc(p.name)}</b><div style="flex:1;min-width:0">${l.length ? `<div class="mchips">${moodChips(l)}</div>${l.filter((x) => x.note).map((x) => `<div class="small mute">${hhmm(x.at)} · «${esc(x.note)}»</div>`).join('')}` : '<span class="small mute">Nada este día</span>'}</div></div>`; }).join('')}`;
 }
 function openMoodCal(off = 0) {
   const t = dDate(today()), first = new Date(t.getFullYear(), t.getMonth() + off, 1, 12), m0 = dn(first);
@@ -599,18 +609,69 @@ function openMoodCal(off = 0) {
   for (let i = 0; i < lead; i++) cells.push('<div></div>');
   for (let d = 0; d < days; d++) {
     const n = m0 + d, ds = dayStr(n);
-    cells.push(`<div class="mc${n === today() ? ' today' : ''}"><span class="d">${d + 1}</span><span class="ems">${people.map((p) => { const x = moodOf(p.id, ds); return x ? `<i title="${esc(p.name)}: ${esc(moodLabel(x.mood, p.id))}">${moodInfo(x.mood)?.[1] || '•'}</i>` : '<i class="e"></i>'; }).join('')}</span></div>`);
+    cells.push(`<button type="button" class="mc${n === today() ? ' today' : ''}" data-md="${ds}" aria-label="${d + 1}"><span class="d">${d + 1}</span><span class="ems">${people.map((p) => { const x = moodOf(p.id, ds); return x ? `<i>${moodInfo(x.mood)?.[1] || '•'}</i>` : '<i class="e"></i>'; }).join('')}</span></button>`);
   }
   const stats = people.map((p) => {
-    const cnt = {}; for (let d = 0; d < days; d++) { const x = moodOf(p.id, dayStr(m0 + d)); if (x) cnt[x.mood] = (cnt[x.mood] || 0) + 1; }
+    const cnt = {}; for (const x of S.moods) { if (x.user_id !== p.id) continue; const k = strDn(x.day); if (k >= m0 && k < m0 + days) cnt[x.mood] = (cnt[x.mood] || 0) + 1; }
     const tot = Object.values(cnt).reduce((a, b) => a + b, 0);
-    return `<div><b style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</b> <span class="small mute b">${plural(tot, 'día', 'días')}</span><div class="mbar">${tot ? MOODS.filter(([k]) => cnt[k]).map(([k, e, , c]) => `<span style="flex:${cnt[k]};background:${c}" title="${esc(moodLabel(k, p.id))}: ${cnt[k]}">${e} ${cnt[k]}</span>`).join('') : '<span class="small mute" style="padding:0 8px">Sin datos este mes</span>'}</div></div>`;
+    return `<div><b style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</b> <span class="small mute b">${plural(tot, 'vez', 'veces')}</span><div class="mbar">${tot ? MOODS.filter(([k]) => cnt[k]).map(([k, e, , c]) => `<span style="flex:${cnt[k]};background:${c}" title="${esc(moodLabel(k, p.id))}: ${cnt[k]}">${e} ${cnt[k]}</span>`).join('') : '<span class="small mute" style="padding:0 8px">Sin datos este mes</span>'}</div></div>`;
   }).join('');
+  const sel = off === 0 ? dayStr(today()) : dayStr(m0);
   openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Ánimo · ${MES[first.getMonth()]}${first.getFullYear() !== t.getFullYear() ? ' ' + first.getFullYear() : ''}</h2><div class="row" style="flex-wrap:nowrap"><button class="btn2 sq" id="mcP" aria-label="Mes anterior">‹</button><button class="btn2 sq" id="mcN" aria-label="Mes siguiente" ${off >= 0 ? 'disabled' : ''}>›</button></div></div>
-    <p class="small mute b" style="margin:6px 0 10px">En cada día: ${people.map((p, i) => `${i ? 'a la derecha' : 'a la izquierda'} ${p.id === me.id ? 'tú' : esc(p.name)}`).join(', ')}</p>
+    <p class="small mute b" style="margin:6px 0 10px">Cada día muestra el último estado (${people.map((p, i) => `${i ? 'derecha' : 'izquierda'}: ${p.id === me.id ? 'tú' : esc(p.name)}`).join(', ')}). Toca un día para ver todos con su hora.</p>
     <div class="mcal">${['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => `<div class="h">${d}</div>`).join('')}${cells.join('')}</div>
+    <div class="mdet" id="mDet">${moodDayDetail(sel)}</div>
     <div class="stack" style="margin-top:14px">${stats}</div>
-    <div class="foot"><button class="btn" data-close>Cerrar</button></div>`, () => { $('#mcP').onclick = () => openMoodCal(off - 1); $('#mcN').onclick = () => openMoodCal(off + 1); });
+    <div class="foot"><button class="btn" data-close>Cerrar</button></div>`, (m) => {
+    $('#mcP').onclick = () => openMoodCal(off - 1); $('#mcN').onclick = () => openMoodCal(off + 1);
+    m.querySelectorAll('[data-md]').forEach((b) => { b.onclick = () => { m.querySelectorAll('[data-md]').forEach((x) => x.classList.toggle('sel', x === b)); $('#mDet').innerHTML = moodDayDetail(b.dataset.md); }; });
+  });
+}
+function vAnimo() {
+  const people = [me, partner].filter(Boolean);
+  const days = [...new Set(S.moods.map((x) => x.day))].sort().reverse();
+  const shown = days.slice(0, ui.moodLimit || 30);
+  return `<div class="row" style="justify-content:space-between;margin-bottom:10px"><p class="small mute b" style="margin:0">Cada cambio de ánimo, con su hora.</p><button class="btn2" style="min-height:40px;padding:0 14px" data-act="moodCal">Calendario</button></div>
+  <div class="stack">${shown.length ? shown.map((ds) => `<section class="card" style="padding:12px 14px">${moodDayDetail(ds)}</section>`).join('') : '<div class="empty card">Aquí se irá guardando cómo os sentís cada día, con la hora.</div>'}</div>
+  ${days.length > shown.length ? '<button class="btn2 btn-wide" style="margin-top:12px" data-act="moodMore">Ver más días</button>' : ''}`;
+}
+
+
+/* ---------- resumen del mes en PDF ---------- */
+const pdfCtx = () => ({ S, me, partner, urls, MES, MOODS, nameOf, colorOf, moodLabel, dn, strDn, dayStr, dDate, today, sd, together });
+function monthHasData(y, m) {
+  const a = dn(new Date(y, m, 1, 12)), b = dn(new Date(y, m + 1, 1, 12)) - 1;
+  const inR = (t) => { const x = dn(t); return x >= a && x <= b; }, inRd = (ds) => { if (!ds) return false; const x = strDn(ds); return x >= a && x <= b; };
+  return S.daily_photos.some((x) => inRd(x.day)) || S.messages.some((x) => inRd(x.day)) || S.moods.some((x) => inRd(x.day)) || S.spotify_history.some((x) => inR(x.played_at))
+    || S.routine_marks.some((x) => inR(x.at)) || S.movies.some((x) => x.seen_at && inR(x.seen_at)) || S.songs.some((x) => inR(x.created_at)) || S.counter_events.some((x) => inR(x.at));
+}
+function summaryMonths() {
+  const t = dDate(today()), out = [];
+  for (let k = 0; k < 36; k++) { const d = new Date(t.getFullYear(), t.getMonth() - k, 1, 12); if (monthHasData(d.getFullYear(), d.getMonth())) out.push([d.getFullYear(), d.getMonth(), k === 0]); }
+  return out;
+}
+function vResumenCard() {
+  const t = dDate(today()); if (t.getDate() > 7) return '';
+  const pm = new Date(t.getFullYear(), t.getMonth() - 1, 1, 12);
+  if (!monthHasData(pm.getFullYear(), pm.getMonth())) return '';
+  return `<section class="sum"><div class="small b" style="opacity:.85">EL RESUMEN DEL MES YA ESTÁ</div><h2 style="font-size:22px;margin:2px 0 6px">Vuestro ${MES[pm.getMonth()]}</h2><p class="small b" style="opacity:.9;margin:0 0 12px">Fotos, sitios, pelis, planes, recuentos, mensajes, música y ánimo, en un PDF.</p><button class="btn btn-light" data-act="pdf" data-v="${pm.getFullYear()}-${pm.getMonth()}">📄 Descargar el PDF</button></section>`;
+}
+async function downloadMonth(v) {
+  const [y, m] = v.split('-').map(Number), label = `${MES[m]} ${y}`;
+  openModal(`<h2>Resumen de ${esc(label)}</h2><p class="mute b" id="pdfSt">Preparando el PDF…</p><div class="foot"><button class="btn2" data-close>Cerrar</button><button class="btn" id="pdfGo" disabled>Descargar</button></div>`);
+  try {
+    const { buildMonthPdf } = await import('./resumen.js');
+    await loadUrls();
+    const blob = await buildMonthPdf(pdfCtx(), y, m, (t) => { const e = $('#pdfSt'); if (e) e.textContent = t; });
+    const name = `Duo-${y}-${String(m + 1).padStart(2, '0')}-${MES[m]}.pdf`, file = new File([blob], name, { type: 'application/pdf' });
+    const st = $('#pdfSt'), go = $('#pdfGo'); if (!st || !go) return;
+    st.textContent = `Listo (${Math.max(1, Math.round(blob.size / 1024))} KB). Pulsa Descargar para guardarlo.`; go.disabled = false;
+    go.onclick = async () => {
+      if (isTouch() && navigator.canShare && navigator.canShare({ files: [file] })) { try { await navigator.share({ files: [file], title: `Dúo · ${label}` }); return; } catch (e) { if (e.name === 'AbortError') return; } }
+      const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click();
+      setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 5000);
+    };
+  } catch (err) { const st = $('#pdfSt'); if (st) st.textContent = 'No se ha podido crear el PDF: ' + err.message; }
 }
 
 /* ---------- juntos desde ---------- */
@@ -1241,6 +1302,8 @@ const ACTIONS = {
   mood: (_, v) => setMood(v),
   moodNote: () => moodNoteForm(),
   moodCal: () => openMoodCal(0),
+  pdf: (_, v) => downloadMonth(v),
+  moodMore: () => { ui.moodLimit = (ui.moodLimit || 30) + 30; render(); },
   juntos: () => openJuntos(),
   letterNew: () => letterForm(),
   letterOpen: (id) => openLetter(id),

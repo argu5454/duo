@@ -250,3 +250,5 @@ alter publication supabase_realtime add table
 -- countdowns_monthly: countdowns.monthly (mesversario el día 1 de cada mes). Mapas con teselas de OpenStreetMap.
 -- day_starts_at_4am: el «día de Dúo» va de 4:00 a 4:00 (private.today_es, photo_open, photo_status, messages.day).
 -- Lo hecho entre 0:00 y 4:00 del 2 dic se pasó al 1 dic. photo_visible usa el día de la fila de la foto.
+-- moods_with_time: moods ahora guarda cada cambio (id propio, varias filas por día con su hora `at`).
+-- Resumen mensual en PDF generado en el dispositivo (js/resumen.js, jsPDF + Nunito con cirílico).
