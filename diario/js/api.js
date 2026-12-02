@@ -43,6 +43,7 @@ async function supabaseApi() {
     },
     async savePush(sub) { const j = sub.toJSON(); ok(await sb.from('journal_push').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200), updated_at: new Date().toISOString() })); },
     async removePush(endpoint) { await sb.from('journal_push').delete().eq('endpoint', endpoint); },
+    async myToken() { return ok(await sb.from('journal_tokens').select('token,last_used').maybeSingle()); },
     onChange(cb) {
       const ch = sb.channel('petalo');
       for (const t of TABLES) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => cb(t));
@@ -122,12 +123,14 @@ function demoApi() {
         else if (!['text', 'photos'].includes(a.p_kind)) db.journal_entries.filter((e) => e.user_id === m && e.kind === a.p_kind).forEach((e) => { e.shared = a.p_on; });
         save(); return null;
       }
+      if (name === 'journal_new_token') { db.token = { token: uid() + uid() + uid() + uid() + 'abcd', last_used: null }; save(); return db.token.token; }
       return null;
     },
     async upload(path, blob) { const r = new FileReader(); const url = await new Promise((res) => { r.onload = () => res(r.result); r.readAsDataURL(blob); }); db.blobs[path] = url; save(); return path; },
     async removeFile(path) { delete db.blobs[path]; save(); },
     async urls(paths) { const o = {}; for (const p of paths) if (db.blobs[p]) o[p] = db.blobs[p]; return o; },
     async savePush() {}, async removePush() {},
+    async myToken() { return db.token || null; },
     onChange(cb) { listeners.push(cb); window.addEventListener('storage', (e) => { if (e.key === KEY) { try { db = JSON.parse(e.newValue); } catch {} fire('journal_entries'); } }); },
   };
 }

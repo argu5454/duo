@@ -2,7 +2,7 @@
 import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 
-const VERSION = '2026.12.02-4';
+const VERSION = '2026.12.02-5';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -234,9 +234,9 @@ function vDayPage(off) {
   const D = (k) => dataOf(uid, ds, k);
   const cards = [];
   // Ánimo + emociones
-  cards.push(`<section class="card"><div class="row sb"><h2><span class="e">💗</span>${isToday ? '¿Cómo estás ahora?' : 'Ánimo'}</h2>${partner ? '<span class="small mute b">lo veis los dos</span>' : ''}</div>
-    ${isToday ? `<div class="moods">${MOODS.map(([k, e]) => `<button data-act="mood" data-v="${k}" aria-pressed="${last?.mood === k}"><span aria-hidden="true">${e}</span><small>${esc(moodLabel(k, uid))}</small></button>`).join('')}</div>` : ''}
-    ${mood.length ? `<div class="mchips">${mood.map((x) => `<span class="mchip"><i>${moodInfo(x.mood)?.[1] || '•'}</i>${hhmm(x.at)}</span>`).join('')}</div>` : `<p class="small mute" style="margin:8px 0 0">${isToday ? 'Márcalo cada vez que cambies; se guarda con la hora (y sale también en Dúo).' : 'Sin ánimo apuntado este día.'}</p>`}
+  cards.push(`<section class="card"><div class="row sb"><h2><span class="e">💗</span>${isToday ? '¿Cómo estás ahora?' : '¿Cómo estuviste?'}</h2>${partner ? '<span class="small mute b">lo veis los dos</span>' : ''}</div>
+    ${`<div class="moods">${MOODS.map(([k, e]) => `<button data-act="mood" data-v="${k}" aria-pressed="${last?.mood === k}"><span aria-hidden="true">${e}</span><small>${esc(moodLabel(k, uid))}</small></button>`).join('')}</div>`}
+    ${mood.length ? `<div class="mchips">${mood.map((x) => `<button class="mchip" data-act="moodDel" data-id="${esc(x.id)}" title="Pulsa para borrarlo"><i>${moodInfo(x.mood)?.[1] || '•'}</i>${hhmm(x.at)}</button>`).join('')}</div>` : ''}<p class="small mute" style="margin:8px 0 0">${isToday ? 'Márcalo cada vez que cambies; se guarda con la hora (y sale también en Dúo).' : mood.length ? 'Pulsa una cara para cambiar el ánimo de ese día, o una de las de abajo para borrarla.' : 'Elige cómo estuviste ese día.'}</p>
     ${isOn('emotions') ? `<div class="row sb" style="margin-top:12px"><span class="small b">Ponle nombre a lo que sientes</span><div class="row" style="gap:6px">${why('emotions')}${shareBtn('emotions', ds)}</div></div>${whyBox('emotions')}<div class="emos">${EMOTIONS.map((x) => `<button data-act="emo" data-v="${esc(x)}" aria-pressed="${(D('emotions').list || []).includes(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
   </section>`);
   if (isOn('sleep')) { const sl = D('sleep'), h = sleepHours(sl); cards.push(card('sleep', ds, `<div class="kv" style="margin-top:10px"><label class="small b" for="sf">Me acosté</label><input class="time" id="sf" type="time" data-in="sleepFrom" value="${esc(sl.from || '')}"><label class="small b" for="st">Me levanté</label><input class="time" id="st" type="time" data-in="sleepTo" value="${esc(sl.to || '')}"></div>
@@ -244,9 +244,9 @@ function vDayPage(off) {
     <p class="small b mute" style="margin:8px 0 0" id="sleepH">${h ? `Has dormido ${fmtH(h)}` : ''}</p>${targetBar('sleep', n)}`)); }
   if (isOn('body')) { const bo = D('body'); cards.push(card('body', ds, `<div class="row sb" style="margin-top:10px"><span class="small b">Energía</span><div class="scale">${[1, 2, 3, 4, 5].map((i) => `<button data-act="lvl" data-k="body" data-f="energy" data-v="${i}" class="${(bo.energy || 0) >= i ? '' : 'off'}" aria-label="Energía ${i} de 5">⚡</button>`).join('')}</div></div>
     <div class="row sb" style="margin-top:8px"><span class="small b">Estrés</span><div class="scale">${[1, 2, 3, 4, 5].map((i) => `<button data-act="lvl" data-k="body" data-f="stress" data-v="${i}" class="${(bo.stress || 0) >= i ? '' : 'off'}" aria-label="Estrés ${i} de 5">🌀</button>`).join('')}</div></div>`)); }
-  if (isOn('move')) cards.push(card('move', ds, stepper('move', 'steps', D('move').steps, 'pasos', 500, [1000, 2000, 5000], 100000, true) + targetBar('move', n)));
+  if (isOn('move')) cards.push(card('move', ds, stepper('move', 'steps', D('move').steps, 'pasos', 500, [1000, 2000, 5000], 100000, true) + (D('move').auto ? '<p class="small mute b" style="margin:6px 0 0">📲 Puestos por el atajo del iPhone. Puedes cambiarlos.</p>' : '') + targetBar('move', n)));
   if (isOn('gym')) { const gy = D('gym'); cards.push(card('gym', ds, `<div class="chips" style="margin-top:10px"><button class="chip" data-act="gymDone" data-v="1" aria-pressed="${gy.done === true}">💪 He ido</button><button class="chip" data-act="gymDone" data-v="0" aria-pressed="${gy.done === false}">Hoy descanso</button></div>
-    ${gy.done ? `<div class="emos">${['Fuerza', 'Pierna', 'Torso', 'Brazos', 'Espalda', 'Cardio', 'Clase', 'Estiramientos'].map((x) => `<button data-act="multi" data-k="gym" data-f="type" data-v="${x}" aria-pressed="${(gy.type || []).includes(x)}">${x}</button>`).join('')}</div>${stepper('gym', 'min', gy.min, 'min', 5, [30, 45, 60], 300)}` : ''}${targetBar('gym', n)}`)); }
+    ${gy.done ? `<div class="emos">${['Fuerza', 'Pierna', 'Torso', 'Brazos', 'Espalda', 'Cardio', 'Clase', 'Estiramientos'].map((x) => `<button data-act="multi" data-k="gym" data-f="type" data-v="${x}" aria-pressed="${(gy.type || []).includes(x)}">${x}</button>`).join('')}</div>` : ''}${targetBar('gym', n)}`)); }
   if (isOn('bike')) cards.push(card('bike', ds, stepper('bike', 'km', D('bike').km, 'km', 1, [5, 10, 20], 400, true) + targetBar('bike', n)));
   if (isOn('outdoor')) cards.push(card('outdoor', ds, stepper('outdoor', 'min', D('outdoor').min, 'min', 5, [10, 20, 30], 900) + targetBar('outdoor', n)));
   if (isOn('mind')) cards.push(card('mind', ds, stepper('mind', 'min', D('mind').min, 'min', 1, [3, 5, 10], 240) + targetBar('mind', n)));
@@ -282,7 +282,7 @@ function vDayRead(uid, n) {
   const mood = moodsOf(uid, ds);
   if (mood.length) cards.push(`<section class="card"><h2>💗 Ánimo</h2><div class="mchips">${mood.map((x) => `<span class="mchip"><i>${moodInfo(x.mood)?.[1] || '•'}</i>${hhmm(x.at)} · ${esc(moodLabel(x.mood, uid))}</span>`).join('')}</div>${(D('emotions')?.data.list || []).length ? `<div class="emos">${D('emotions').data.list.map((x) => `<span class="tagline">${esc(x)}</span>`).join('')}</div>` : ''}</section>`);
   else if ((D('emotions')?.data.list || []).length) cards.push(`<section class="card"><h2>🏷️ Emociones</h2><div class="emos">${D('emotions').data.list.map((x) => `<span class="tagline">${esc(x)}</span>`).join('')}</div></section>`);
-  const gy = D('gym'); if (gy && gy.data.done != null) cards.push(`<section class="card"><h2>🏋️ Gimnasio</h2><p class="b" style="margin:8px 0 0;font-size:18px;color:var(--pinkInk)">${gy.data.done ? '💪 Ha ido' + (gy.data.min ? ' · ' + gy.data.min + ' min' : '') : 'Día de descanso'}</p>${(gy.data.type || []).length ? `<div class="emos">${gy.data.type.map((x) => `<span class="tagline">${esc(x)}</span>`).join('')}</div>` : ''}</section>`);
+  const gy = D('gym'); if (gy && gy.data.done != null) cards.push(`<section class="card"><h2>🏋️ Gimnasio</h2><p class="b" style="margin:8px 0 0;font-size:18px;color:var(--pinkInk)">${gy.data.done ? '💪 Ha ido' : 'Día de descanso'}</p>${(gy.data.type || []).length ? `<div class="emos">${gy.data.type.map((x) => `<span class="tagline">${esc(x)}</span>`).join('')}</div>` : ''}</section>`);
   for (const mk of ['sleep', 'move', 'bike', 'outdoor', 'mind', 'screen', 'water', 'food', 'caffeine']) {
     const M = METRICS[mk], e = D(M.kind); if (!e) continue; const v = metricVal(uid, ds, mk); if (v == null) continue;
     cards.push(`<section class="card"><h2>${TR[M.kind][1]} ${TR[M.kind][2]}</h2><p class="b" style="margin:8px 0 0;font-size:20px;color:var(--pinkInk)">${esc(fmtVal(mk, v))}</p>${mk === 'sleep' && e.data.q ? `<p style="margin:4px 0 0">${'🌙'.repeat(e.data.q)}</p>` : ''}</section>`);
@@ -425,6 +425,7 @@ function vSettings() {
         <input type="file" accept="image/*" id="bgFile" hidden>
         <p class="small mute" style="margin:8px 0 0">El fondo se guarda solo en este dispositivo.</p>
         <h2 style="margin-top:16px">🎨 Aspecto</h2><div class="opts" style="margin-top:8px">${[['light', 'Claro'], ['auto', 'Como el móvil'], ['dark', 'Oscuro']].map(([k, l]) => `<button data-act="theme" data-v="${k}" aria-pressed="${th === k}">${l}</button>`).join('')}</div></section>
+      <section class="card"><h2>📲 Pasos automáticos (iPhone)</h2>${shortcutBox()}</section>
       <section class="card"><h2>🔔 Recordatorio</h2><p class="small mute" style="margin:4px 0 8px">Un aviso para escribir, solo si ese día aún no has apuntado nada.</p>
         <select class="f" id="remH"><option value="">Sin recordatorio</option>${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${s.reminder_hour === h ? 'selected' : ''}>A las ${h}:00</option>`).join('')}</select>
         <div id="pushBox" style="margin-top:10px"></div>
@@ -433,6 +434,25 @@ function vSettings() {
         <div class="row sb" style="margin-top:20px"><span class="small mute b">Pétalo ${VERSION}</span><button class="lnk" data-act="logout">Cerrar sesión</button></div></section>
     </div>
   </div>`;
+}
+const IMPORT_FN = 'https://ttpaqtziykqzsqtaquzo.supabase.co/functions/v1/petalo-import';
+const importUrl = () => `${IMPORT_FN}?t=${ui.token ? ui.token.token : ''}&steps=`;
+function shortcutBox() {
+  if (ui.token === undefined) { ui.token = null; api.myToken().then((t) => { ui.token = t; if (view === 'ajustes' && !typing()) render(); }).catch(() => {}); }
+  const t = ui.token;
+  if (!t) return `<p class="small mute" style="margin:4px 0 10px">Con la app <b>Atajos</b> del iPhone, Pétalo puede apuntar solo los pasos de la app Salud cada noche. Se prepara una vez y luego va solo. (En Android no se puede.)</p><button class="btn2" data-act="newToken">Empezar</button>`;
+  return `<p class="small mute" style="margin:4px 0 8px">${t.last_used ? `✓ Funciona. Último envío: ${new Date(t.last_used).toLocaleString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}.` : 'Aún no ha llegado nada del atajo.'}</p>
+    <label class="f-l" for="impUrl">Tu enlace personal (no lo compartas)</label>
+    <div class="row" style="flex-wrap:nowrap"><input class="f" id="impUrl" readonly value="${esc(importUrl())}" style="font-size:12px"><button class="btn2" data-act="copyUrl">Copiar</button></div>
+    <ol class="small steps" style="margin:12px 0 0;padding-left:20px;line-height:1.55">
+      <li>Copia el enlace de arriba.</li>
+      <li>Abre <b>Atajos</b> › pestaña <b>Automatización</b> › <b>+</b> › <b>Hora del día</b>. Pon <b>23:30</b>, <b>Diariamente</b> y <b>Ejecutar de inmediato</b>. Pulsa <b>Siguiente</b> › <b>Nuevo atajo en blanco</b>.</li>
+      <li>Añade la acción <b>Buscar muestras de Salud</b>: tipo <b>Pasos</b>, fecha de inicio <b>es hoy</b>.</li>
+      <li>Añade <b>Calcular estadísticas</b> › <b>Suma</b> de las muestras.</li>
+      <li>Añade <b>Obtener contenido de la URL</b>: pega el enlace y, justo al final (después de <b>steps=</b>), mete la variable <b>Estadísticas</b>.</li>
+      <li>La primera vez te pedirá permiso para leer Salud y conectarse: dale a <b>Permitir siempre</b>. Puedes probarlo con ▶︎.</li>
+    </ol>
+    <button class="lnk small" data-act="newToken" style="margin-top:10px">Crear un enlace nuevo</button>`;
 }
 function targetForm(t) {
   const isNew = !t; t = t || { id: rnd(), metric: 'sleep', op: '>=', value: 7, period: 'dia' };
@@ -509,9 +529,23 @@ const ACTIONS = {
   newPrompt: () => { ui.prompt++; render(); },
   share: (el) => { const k = el.dataset.k; if (['text', 'photos'].includes(k)) shareDay(k, el.dataset.d); else setShare(k, !shareOf(k)); },
   mood: async (el) => {
-    const ds = dayStr(today()), last = moodsOf(me.id, ds).slice(-1)[0]; if (last && last.mood === el.dataset.v) return;
-    try { S.moods.unshift(await api.insert('moods', { user_id: me.id, day: ds, mood: el.dataset.v })); render(); } catch (err) { toast(err.message); }
+    const n = today() + ui.day, ds = dayStr(n), last = moodsOf(me.id, ds).slice(-1)[0]; if (last && last.mood === el.dataset.v) return;
+    try {
+      if (n === today()) S.moods.unshift(await api.insert('moods', { user_id: me.id, day: ds, mood: el.dataset.v }));
+      else if (last) { await api.update('moods', { id: last.id }, { mood: el.dataset.v }); last.mood = el.dataset.v; }
+      else { const d = dDate(n); d.setHours(21, 0, 0, 0); S.moods.unshift(await api.insert('moods', { user_id: me.id, day: ds, mood: el.dataset.v, at: d.toISOString() })); }
+      render();
+    } catch (err) { toast(err.message); }
   },
+  moodDel: async (el) => {
+    const m = S.moods.find((x) => x.id === el.dataset.id); if (!m || !confirm(`¿Borrar el ánimo de las ${hhmm(m.at)}? También se quita de Dúo.`)) return;
+    try { await api.remove('moods', { id: m.id }); S.moods = S.moods.filter((x) => x.id !== m.id); render(); } catch (err) { toast(err.message); }
+  },
+  newToken: async () => {
+    if (ui.token && !confirm('Si creas un código nuevo, el atajo que ya tengas dejará de funcionar hasta que pongas el nuevo. ¿Seguir?')) return;
+    try { ui.token = { token: await api.rpc('journal_new_token', {}), last_used: null }; render(); } catch (err) { toast('No se ha podido crear: ' + err.message); }
+  },
+  copyUrl: async () => { try { await navigator.clipboard.writeText(importUrl()); toast('Enlace copiado'); } catch { const i = $('#impUrl'); if (i) { i.select(); document.execCommand('copy'); toast('Enlace copiado'); } } },
   emo: (el) => { const ds = curDs(), l = new Set(dataOf(me.id, ds, 'emotions').list || []); if (l.has(el.dataset.v)) l.delete(el.dataset.v); else l.add(el.dataset.v); saveEntry('emotions', ds, { list: [...l] }); el.setAttribute('aria-pressed', String(l.has(el.dataset.v))); },
   multi: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f || 'list', d = { ...dataOf(me.id, ds, k) }, l = new Set(d[f] || []); if (l.has(el.dataset.v)) l.delete(el.dataset.v); else l.add(el.dataset.v); d[f] = [...l]; saveEntry(k, ds, d); el.setAttribute('aria-pressed', String(l.has(el.dataset.v))); },
   pick: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f, d = { ...dataOf(me.id, ds, k) }; d[f] = d[f] === el.dataset.v ? null : el.dataset.v; saveEntry(k, ds, d); render(); },

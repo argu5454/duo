@@ -259,3 +259,7 @@ alter publication supabase_realtime add table
 -- journal_push (avisos propios de Pétalo). RPC journal_set_share. El reloj horario manda el recordatorio de escribir.
 -- photo_reactions_and_recs: messages.kind ('text'|'reaction') + messages.photo_id (reacciones a la foto del día, salen en el chat);
 -- tabla recs (recomendaciones con notas, estado, nota y comentario) + avisos rec / rec_done / rec_reply. 30 filtros de foto.
+
+-- 2026-12-02: daily_photos sin límite (attempt >= 1, photo_attempt_ok = max+1); journal_entries kinds gym/bike;
+-- journal_settings.hidden; journal_tokens + journal_new_token() para el atajo de pasos (función petalo-import);
+-- duo_notify_mood solo avisa si el ánimo es de hoy.
