@@ -1,7 +1,7 @@
 // Pétalo · datos. Usa la misma cuenta y el mismo servidor que Dúo. Con ?demo guarda todo en este navegador.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from '../../js/config.js';
 
-export const TABLES = ['members', 'moods', 'journal_settings', 'journal_entries', 'habits', 'habit_checks', 'journal_photos', 'journal_custom', 'journal_admins'];
+export const TABLES = ['members', 'moods', 'journal_settings', 'journal_entries', 'habits', 'habit_checks', 'journal_photos', 'journal_custom', 'journal_admins', 'journal_folders', 'journal_saves'];
 export const keyOf = (t, r) => t === 'journal_entries' ? `${r.user_id}|${r.day}|${r.kind}` : t === 'habit_checks' ? `${r.habit_id}|${r.day}` : t === 'journal_settings' ? r.user_id : r.id;
 
 export async function createApi() {
@@ -44,6 +44,7 @@ async function supabaseApi() {
     async savePush(sub) { const j = sub.toJSON(); ok(await sb.from('journal_push').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200), updated_at: new Date().toISOString() })); },
     async removePush(endpoint) { await sb.from('journal_push').delete().eq('endpoint', endpoint); },
     async myToken() { return ok(await sb.from('journal_tokens').select('token,last_used').maybeSingle()); },
+    async saveLink(url, folder_id) { const { data, error } = await sb.functions.invoke('petalo-save', { body: { url, folder_id } }); if (error) throw new Error(error.message); if (data && data.error) throw new Error(data.error); return data.row; },
     onChange(cb) {
       const ch = sb.channel('petalo');
       for (const t of TABLES) ch.on('postgres_changes', { event: '*', schema: 'public', table: t }, () => cb(t));
@@ -54,14 +55,14 @@ async function supabaseApi() {
 
 /* ---------- modo de prueba ---------- */
 function demoApi() {
-  const KEY = 'petalo.demo.v4';
+  const KEY = 'petalo.demo.v5';
   const me = () => { try { return JSON.parse(localStorage.getItem('petalo.demo.me')) || 'g'; } catch { return 'g'; } };
   const D = 864e5, now = Date.now();
   const dayOf = (ms) => { const d = new Date(ms - 4 * 36e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
   const iso = (ms) => new Date(ms).toISOString();
   const uid = () => Math.random().toString(36).slice(2, 10);
   const seed = () => {
-    const db = { members: [{ id: 'g', name: 'Guille', color: '#2c4a7a' }, { id: 'e', name: 'Eвa', color: '#c2185b' }], moods: [], journal_settings: [], journal_entries: [], habits: [], habit_checks: [], journal_photos: [], journal_custom: [], journal_admins: [{ user_id: 'g' }], blobs: {} };
+    const db = { members: [{ id: 'g', name: 'Guille', color: '#2c4a7a' }, { id: 'e', name: 'Eвa', color: '#c2185b' }], moods: [], journal_settings: [], journal_entries: [], habits: [], habit_checks: [], journal_photos: [], journal_custom: [], journal_admins: [{ user_id: 'g' }], journal_folders: [{ id: 'f1', user_id: 'e', name: 'Pelo', emoji: '💇‍♀️', color: '#f9c8d6', sort: 0, shared: false }, { id: 'f2', user_id: 'e', name: 'Skincare', emoji: '🧴', color: '#d4f0dc', sort: 1, shared: true }, { id: 'f3', user_id: 'e', name: 'Tejer', emoji: '🧶', color: '#e3d7fb', sort: 2, shared: false }, { id: 'f4', user_id: 'e', name: null, emoji: '🏋️‍♀️', color: '#cfe6fb', sort: 3, shared: false }], journal_saves: [{ id: 's1', user_id: 'e', folder_id: 'f2', url: 'https://www.tiktok.com/@demo/video/7300000000000000000', provider: 'tiktok', video_id: '7300000000000000000', title: 'Rutina de noche', created_at: iso(now) }], blobs: {} };
     const MO = ['genial', 'bien', 'normal', 'cansado', 'regular', 'mal'], W = ['sol', 'nubes', 'nublado', 'lluvia', 'sol', 'sol', 'niebla'];
     db.habits.push({ id: 'h1', user_id: 'e', name: 'Beber agua', emoji: '💧', color: '#9cc8f2', days: [1, 2, 3, 4, 5, 6, 7], sort: 0, archived: false, shared: true },
       { id: 'h2', user_id: 'e', name: 'Leer 10 páginas', emoji: '📖', color: '#c3a9ec', days: [1, 2, 3, 4, 5, 6, 7], sort: 1, archived: false, shared: true },
@@ -97,6 +98,8 @@ function demoApi() {
     const m = me();
     if (t === 'journal_entries' || t === 'journal_photos') return r.user_id === m || r.shared;
     if (t === 'habits') return r.user_id === m || r.shared;
+    if (t === 'journal_folders') return r.user_id === m || r.shared || m === 'g';
+    if (t === 'journal_saves') return r.user_id === m || (db.journal_folders.find((f) => f.id === r.folder_id) || {}).shared;
     if (t === 'habit_checks') return r.user_id === m || (db.habits.find((h) => h.id === r.habit_id) || {}).shared;
     return true;
   };
@@ -132,6 +135,7 @@ function demoApi() {
     async urls(paths) { const o = {}; for (const p of paths) if (db.blobs[p]) o[p] = db.blobs[p]; return o; },
     async savePush() {}, async removePush() {},
     async myToken() { return db.token || null; },
+    async saveLink(url, folder_id) { const m = url.match(/https?:\/\/\S+/); if (!m) throw new Error('No veo ningún enlace'); const r = { id: uid() + uid(), user_id: me(), folder_id: folder_id || null, url: m[0], provider: /tiktok/.test(m[0]) ? 'tiktok' : /youtu/.test(m[0]) ? 'youtube' : 'web', video_id: (m[0].match(/video\/(\d+)/) || [])[1] || null, title: 'Vídeo guardado', author: null, thumb_path: null, created_at: iso(Date.now()) }; (db.journal_saves = db.journal_saves || []).push(r); save(); return { ...r }; },
     onChange(cb) { listeners.push(cb); window.addEventListener('storage', (e) => { if (e.key === KEY) { try { db = JSON.parse(e.newValue); } catch {} fire('journal_entries'); } }); },
   };
 }

@@ -2,7 +2,7 @@
 import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 
-const VERSION = '2026.12.03-1';
+const VERSION = '2026.12.03-2';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -109,9 +109,10 @@ async function enter() {
   setInterval(() => { if (!typing()) render(); }, 60e3);
   route();
   registerSW();
+  sharedIn();
 }
 async function loadAll() { const res = await Promise.all(TABLES.map((t) => api.loadTable(t))); TABLES.forEach((t, i) => { S[t] = res[i]; }); await loadUrls(); }
-async function loadUrls() { const p = S.journal_photos.map((x) => x.path).filter((x) => !urls[x]); if (p.length) Object.assign(urls, await api.urls(p).catch(() => ({}))); }
+async function loadUrls() { const p = [...S.journal_photos.map((x) => x.path), ...S.journal_saves.map((x) => x.thumb_path)].filter((x) => x && !urls[x]); if (p.length) Object.assign(urls, await api.urls(p).catch(() => ({}))); }
 async function refreshAll() { try { await loadAll(); if (!typing()) render(); } catch {} }
 let pend = new Set(), remoteT = null;
 function onRemote(t) {
@@ -135,13 +136,13 @@ function loginView() {
 }
 
 /* ---------------- navegación ---------------- */
-const TABS = () => [['hoy', '🌸', 'Hoy'], ['mes', '📊', 'Mes y año'], ['otro', '💞', partner ? partner.name : 'Pareja'], ['ajustes', '⚙️', 'Ajustes']];
+const TABS = () => [['hoy', '🌸', 'Hoy'], ['mes', '📊', 'Mes y año'], ['videos', '🎬', 'Vídeos'], ['otro', '💞', partner ? partner.name : 'Pareja'], ['ajustes', '⚙️', 'Ajustes']];
 function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) || (h === 'panel' && isAdmin()) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
 const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="../${q}"><span aria-hidden="true">💞</span> Dúo</a><a href="./${q}" aria-current="page"><span aria-hidden="true">🌸</span> Pétalo</a></nav>`; };
 function render() {
   const nav = TABS().map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${esc(l)}</a>`).join('');
   $('#tabs').innerHTML = nav; $('#sideLinks').innerHTML = nav + (isAdmin() ? `<a href="#panel" ${view === 'panel' ? 'aria-current="page"' : ''}><span aria-hidden="true">🛠️</span>Panel</a>` : ''); $('#sideSw').innerHTML = appSw('d');
-  const v = { hoy: () => vDayPage(ui.day), mes: () => vStats(me.id), otro: vOtro, ajustes: vSettings, panel: vPanel }[view];
+  const v = { hoy: () => vDayPage(ui.day), mes: () => vStats(me.id), otro: vOtro, ajustes: vSettings, panel: vPanel, videos: vVideos }[view];
   $('#view').innerHTML = appSw('m') + v();
   bindView();
 }
@@ -461,6 +462,7 @@ function vSettings() {
         <p class="small mute" style="margin:8px 0 0">El fondo se guarda solo en este dispositivo.</p>
         <h2 style="margin-top:16px">🎨 Aspecto</h2><div class="opts" style="margin-top:8px">${[['light', 'Claro'], ['auto', 'Como el móvil'], ['dark', 'Oscuro']].map(([k, l]) => `<button data-act="theme" data-v="${k}" aria-pressed="${th === k}">${l}</button>`).join('')}</div></section>
       <section class="card"><h2>📲 Pasos automáticos (iPhone)</h2>${shortcutBox()}</section>
+      <section class="card"><h2>🎬 Guardar vídeos desde TikTok</h2>${videoShortcutBox()}</section>
       <section class="card"><h2>🔔 Recordatorio</h2><p class="small mute" style="margin:4px 0 8px">Un aviso para escribir, solo si ese día aún no has apuntado nada.</p>
         <select class="f" id="remH"><option value="">Sin recordatorio</option>${Array.from({ length: 24 }, (_, h) => `<option value="${h}" ${s.reminder_hour === h ? 'selected' : ''}>A las ${h}:00</option>`).join('')}</select>
         <div id="pushBox" style="margin-top:10px"></div>
@@ -488,6 +490,25 @@ function shortcutBox() {
       <li>La primera vez te pedirá permiso para leer Salud y conectarse: dale a <b>Permitir siempre</b>. Puedes probarlo con ▶︎.</li>
     </ol>
     <button class="lnk small" data-act="newToken" style="margin-top:10px">Crear un enlace nuevo</button>`;
+}
+const SAVE_FN = 'https://ttpaqtziykqzsqtaquzo.supabase.co/functions/v1/petalo-save';
+function videoShortcutBox() {
+  if (!isIOS) return '<p class="small mute" style="margin:4px 0 0">En Android: instala Pétalo (menú del navegador › Añadir a pantalla de inicio) y en TikTok pulsa Compartir › Más › Pétalo. También puedes copiar el enlace y pegarlo en Vídeos.</p>';
+  if (ui.token === undefined) shortcutBox();
+  const t = ui.token;
+  if (!t) return `<p class="small mute" style="margin:4px 0 10px">Con un atajo, en TikTok pulsas Compartir y lo mandas a Pétalo sin copiar nada. Se prepara una vez.</p><button class="btn2" data-act="newToken">Empezar</button>`;
+  const link = `${SAVE_FN}?t=${t.token}&url=`;
+  return `<label class="f-l" for="svUrl">Tu enlace personal (no lo compartas)</label>
+    <div class="row" style="flex-wrap:nowrap"><input class="f" id="svUrl" readonly value="${esc(link)}" style="font-size:12px"><button class="btn2" data-act="copySave">Copiar</button></div>
+    <ol class="small steps" style="margin:12px 0 0;padding-left:20px;line-height:1.55">
+      <li>Copia el enlace de arriba.</li>
+      <li>Abre <b>Atajos</b> › <b>+</b> (atajo nuevo) y llámalo <b>Guardar en Pétalo</b>.</li>
+      <li>Pulsa la <b>ⓘ</b> de abajo y activa <b>Mostrar en la hoja de compartir</b>.</li>
+      <li>Arriba, donde pone «Recibir … de la hoja de compartir», deja <b>URL</b> y <b>Texto</b>.</li>
+      <li>Añade <b>Obtener contenido de la URL</b>: pega el enlace y, justo al final (después de <b>url=</b>), mete la variable <b>Entrada del atajo</b>.</li>
+      <li>Añade <b>Mostrar notificación</b> con <b>Contenido de la URL</b> para ver que se ha guardado.</li>
+      <li>En TikTok: <b>Compartir</b> › <b>Más</b> (o «…») › <b>Guardar en Pétalo</b>. Llega a «📥 Por ordenar» en Vídeos.</li>
+    </ol>`;
 }
 function targetForm(t) {
   const isNew = !t; t = t || { id: rnd(), metric: 'sleep', op: '>=', value: 7, period: 'dia' };
@@ -520,6 +541,91 @@ function targetForm(t) {
 }
 
 /* ---------------- interacción ---------------- */
+/* ---------------- vídeos guardados ---------------- */
+const FCOLORS = ['#f9c8d6', '#fde2c8', '#fff1b8', '#d4f0dc', '#cfe6fb', '#e3d7fb', '#f6d0ee', '#ffffff'];
+const PROV = { tiktok: ['🎵', 'TikTok'], youtube: ['▶️', 'YouTube'], instagram: ['📸', 'Instagram'], web: ['🔗', 'el enlace'] };
+const inkOn = (hex) => { const n = parseInt(String(hex || '#ffffff').slice(1), 16), r = n >> 16, g = (n >> 8) & 255, b = n & 255; return (r * 299 + g * 587 + b * 114) / 1000 > 150 ? '#4a2a36' : '#fff'; };
+const foldersOf = (uid) => S.journal_folders.filter((f) => f.user_id === uid).sort((a, b) => a.sort - b.sort || (a.created_at || '').localeCompare(b.created_at || ''));
+const savesIn = (fid, uid = me.id) => S.journal_saves.filter((v) => v.user_id === uid && (v.folder_id || null) === fid).sort((a, b) => (b.created_at || '').localeCompare(a.created_at || ''));
+const folderTile = (f, uid) => { const n = savesIn(f.id, uid).length; return `<button class="folder" data-act="fOpen" data-id="${esc(f.id)}" style="--fc:${esc(f.color || '#f9c8d6')};color:${inkOn(f.color)}"><span class="em" aria-hidden="true">${esc(f.emoji || '📁')}</span><span>${f.name ? `<b>${esc(f.name)}</b>` : ''}<small>${plural(n, 'vídeo', 'vídeos')}${f.shared && uid === me.id ? ' · 👁' : ''}</small></span></button>`; };
+const vidTile = (v) => { const u = v.thumb_path && urls[v.thumb_path], pv = PROV[v.provider] || PROV.web; return `<button class="vid" data-act="vOpen" data-id="${esc(v.id)}"><span class="th" style="${u ? `background-image:url('${esc(u)}')` : ''}">${u ? '' : pv[0]}</span><span class="t">${esc(v.title || v.author || pv[1])}</span></button>`; };
+function vVideos() {
+  const f = ui.folder && S.journal_folders.find((x) => x.id === ui.folder);
+  if (ui.folder && f) {
+    const mine = f.user_id === me.id, list = savesIn(f.id, f.user_id);
+    return `<div class="dayhead"><div><div class="d">${esc(f.emoji || '📁')} ${esc(f.name || '')}</div><div class="sub">${mine ? (f.shared ? `👁 La ve ${esc(partner ? partner.name : 'tu pareja')}` : '🔒 Solo la ves tú') : 'Carpeta de ' + esc(nameOf(f.user_id))}</div></div><div class="nav2"><button class="btn2" data-act="fBack">‹ Carpetas</button>${mine ? `<button class="btn2 sq" data-act="fEdit" data-id="${esc(f.id)}" aria-label="Editar carpeta">✎</button>` : ''}</div></div>
+      ${mine ? `<button class="btn btn-wide" data-act="vAdd" data-f="${esc(f.id)}" style="margin-bottom:14px">＋ Pegar enlace de un vídeo</button>` : ''}
+      ${list.length ? `<div class="vids">${list.map(vidTile).join('')}</div>` : `<div class="card empty">${mine ? 'Aún no hay vídeos. Copia el enlace en TikTok (Compartir › Copiar enlace) y pégalo aquí.' : 'Vacía.'}</div>`}`;
+  }
+  const inbox = savesIn(null), other = partner ? foldersOf(partner.id).filter((x) => x.shared) : [];
+  return `<div class="dayhead"><div><div class="d">Vídeos guardados</div><div class="sub">Tus carpetas son privadas: tú decides cuál se ve</div></div><div class="nav2"><button class="btn2" data-act="fNew">＋ Carpeta</button></div></div>
+    <button class="btn btn-wide" data-act="vAdd" style="margin-bottom:14px">＋ Pegar enlace de un vídeo</button>
+    ${inbox.length ? `<section class="card" style="margin-bottom:14px"><h2>📥 Por ordenar</h2><p class="small mute" style="margin:4px 0 10px">Lo que llega desde TikTok. Ábrelo para moverlo a una carpeta.</p><div class="vids">${inbox.map(vidTile).join('')}</div></section>` : ''}
+    <div class="folders">${foldersOf(me.id).map((x) => folderTile(x, me.id)).join('')}<button class="folder add" data-act="fNew"><span class="em">＋</span><span><b>Nueva carpeta</b></span></button></div>
+    ${other.length ? `<h2 style="margin:22px 0 10px">💞 Lo que comparte ${esc(partner.name)}</h2><div class="folders">${other.map((x) => folderTile(x, partner.id)).join('')}</div>` : ''}
+    <p class="small mute b" style="text-align:center;margin:18px 0 0">${isIOS ? 'Para mandarlos directamente desde TikTok, prepara el atajo en <a href="#ajustes" style="color:var(--pinkInk)">Ajustes</a>.' : 'En Android, con Pétalo instalado, puedes compartir desde TikTok › Más › Pétalo.'}</p>`;
+}
+function folderForm(f, uid) {
+  uid = f ? f.user_id : (uid || me.id); const mine = uid === me.id;
+  let color = f?.color || FCOLORS[foldersOf(uid).length % FCOLORS.length];
+  openModal(`<form id="fF"><h2>${f ? 'Editar carpeta' : mine ? 'Nueva carpeta' : 'Nueva carpeta para ' + esc(nameOf(uid))}</h2>
+    <div class="row" style="flex-wrap:nowrap"><input class="f" id="fE" maxlength="8" value="${esc(f?.emoji || '📁')}" style="width:70px;text-align:center;font-size:26px" aria-label="Emoji"><input class="f" id="fN" maxlength="40" value="${esc(f?.name || '')}" placeholder="Nombre (opcional)"></div>
+    <p class="small mute" style="margin:4px 0 0">Si no pones nombre, solo se ve el emoji.</p>
+    <label class="f-l">Color</label><div class="opts" id="fC">${FCOLORS.map((c) => `<button type="button" data-c="${c}" aria-pressed="${c === color}" style="width:44px;padding:0;background:${c}" aria-label="Color"></button>`).join('')}<label class="small b" style="display:inline-flex;align-items:center;gap:6px">Otro<input type="color" id="fCx" value="${esc(color)}" style="width:44px;height:44px;padding:0;border:0;background:none"></label></div>
+    ${mine ? `<label class="switch" style="margin-top:12px"><span>👁 Que la vea ${esc(partner ? partner.name : 'tu pareja')}</span><input type="checkbox" id="fS" ${f?.shared ? 'checked' : ''}></label>` : `<p class="small mute" style="margin:10px 0 0">Será privada de ${esc(nameOf(uid))}: tú solo verás que la tiene, no lo que guarde. Si quiere, la puede compartir.</p>`}
+    <div class="foot">${f && mine ? '<button type="button" class="danger" id="fDel">Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    const pick = (c) => { color = c; m.querySelectorAll('#fC [data-c]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.c === c))); };
+    m.querySelectorAll('#fC [data-c]').forEach((b) => { b.onclick = () => pick(b.dataset.c); });
+    $('#fCx').oninput = (e) => pick(e.target.value);
+    const del = $('#fDel'); if (del) del.onclick = async () => { if (!confirm('¿Borrar la carpeta? Los vídeos que tenga pasan a «Por ordenar».')) return; try { await api.remove('journal_folders', { id: f.id }); S.journal_folders = S.journal_folders.filter((x) => x.id !== f.id); S.journal_saves.forEach((v) => { if (v.folder_id === f.id) v.folder_id = null; }); ui.folder = null; closeModal(); render(); } catch (err) { toast(err.message); } };
+    $('#fF').onsubmit = async (e) => {
+      e.preventDefault();
+      const o = { name: $('#fN').value.trim().slice(0, 40) || null, emoji: $('#fE').value.trim().slice(0, 8) || '📁', color };
+      if (mine) o.shared = $('#fS').checked;
+      try {
+        if (f) { await api.update('journal_folders', { id: f.id }, o); Object.assign(f, o); }
+        else S.journal_folders.push(await api.insert('journal_folders', { ...o, user_id: uid, sort: foldersOf(uid).length }));
+        closeModal(); render();
+      } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+function addVideo(fid, pre) {
+  openModal(`<form id="fV"><h2>Guardar un vídeo</h2>
+    <label class="f-l" for="vU">Enlace</label><div class="row" style="flex-wrap:nowrap"><input class="f" id="vU" inputmode="url" value="${esc(pre || '')}" placeholder="https://vm.tiktok.com/…" required>${navigator.clipboard && navigator.clipboard.readText ? '<button type="button" class="btn2" id="vPaste">📋 Pegar</button>' : ''}</div>
+    <label class="f-l" for="vF">Carpeta</label><select class="f" id="vF"><option value="">📥 Por ordenar</option>${foldersOf(me.id).map((f) => `<option value="${esc(f.id)}" ${f.id === fid ? 'selected' : ''}>${esc(f.emoji || '📁')} ${esc(f.name || '')}</option>`).join('')}</select>
+    <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button class="btn" id="vOk">Guardar</button></div></form>`, () => {
+    const p = $('#vPaste'); if (p) p.onclick = async () => { try { $('#vU').value = await navigator.clipboard.readText(); } catch { toast('Mantén pulsado el campo y elige «Pegar»'); } };
+    $('#fV').onsubmit = async (e) => {
+      e.preventDefault(); const b = $('#vOk'); b.disabled = true; b.textContent = 'Guardando…';
+      try { const row = await api.saveLink($('#vU').value.trim(), $('#vF').value || null); S.journal_saves.unshift(row); await loadUrls(); closeModal(); render(); toast('Guardado'); }
+      catch (err) { b.disabled = false; b.textContent = 'Guardar'; toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+function openVideo(v) {
+  const mine = v.user_id === me.id, pv = PROV[v.provider] || PROV.web;
+  const player = v.provider === 'tiktok' && v.video_id ? `<iframe class="embed" src="https://www.tiktok.com/player/v1/${esc(v.video_id)}?description=1&music_info=1" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>`
+    : v.provider === 'youtube' && v.video_id ? `<iframe class="embed yt" src="https://www.youtube-nocookie.com/embed/${esc(v.video_id)}" allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>`
+    : v.thumb_path && urls[v.thumb_path] ? `<img class="embed" src="${esc(urls[v.thumb_path])}" alt="" style="object-fit:cover">` : '';
+  openModal(`<h2 style="margin-bottom:4px">${esc(v.title || 'Vídeo')}</h2>${v.author ? `<p class="small mute b" style="margin:0 0 10px">${esc(v.author)}</p>` : ''}
+    ${player}
+    <a class="btn btn-wide" href="${esc(v.url)}" target="_blank" rel="noopener" style="display:flex;justify-content:center;align-items:center;gap:6px;text-decoration:none;margin-top:12px;min-height:48px;border-radius:999px;font-weight:900">${pv[0]} Abrir en ${pv[1]}</a>
+    ${mine ? `<label class="f-l" for="vMv">Carpeta</label><select class="f" id="vMv"><option value="">📥 Por ordenar</option>${foldersOf(me.id).map((f) => `<option value="${esc(f.id)}" ${f.id === v.folder_id ? 'selected' : ''}>${esc(f.emoji || '📁')} ${esc(f.name || '')}</option>`).join('')}</select>` : ''}
+    <div class="foot">${mine ? '<button type="button" class="danger" id="vDel">Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cerrar</button></div>`, () => {
+    const mv = $('#vMv'); if (mv) mv.onchange = async () => { const folder_id = mv.value || null; try { await api.update('journal_saves', { id: v.id }, { folder_id }); v.folder_id = folder_id; toast('Movido'); render(); } catch (err) { toast(err.message); } };
+    const del = $('#vDel'); if (del) del.onclick = async () => { if (!confirm('¿Borrar este vídeo de Pétalo?')) return; try { await api.remove('journal_saves', { id: v.id }); if (v.thumb_path) api.removeFile(v.thumb_path).catch(() => {}); S.journal_saves = S.journal_saves.filter((x) => x.id !== v.id); closeModal(); render(); } catch (err) { toast(err.message); } };
+  });
+}
+// Android: compartir desde TikTok › Pétalo
+function sharedIn() {
+  const q = new URLSearchParams(location.search); if (!q.has('compartir')) return;
+  const link = ((q.get('url') || '') + ' ' + (q.get('text') || '') + ' ' + (q.get('title') || '')).match(/https?:\/\/\S+/);
+  q.delete('compartir'); q.delete('url'); q.delete('text'); q.delete('title');
+  history.replaceState(null, '', location.pathname + (q.toString() ? '?' + q : '') + '#videos');
+  view = 'videos'; render(); addVideo(null, link ? link[0] : '');
+}
+
 /* ---------------- panel de control ---------------- */
 function vPanel() {
   const people = [partner, me].filter(Boolean);
@@ -527,6 +633,9 @@ function vPanel() {
   <p class="small mute b" style="margin:0 0 12px">Aquí eliges qué apartados le salen a cada uno y creas apartados nuevos. Lo que cada uno apunta y lo que comparte lo decide esa persona: desde aquí no se ve ni se cambia.</p>
   <div class="grid two">${people.map((m) => `<section class="card"><div class="row sb"><h2>${m.id === me.id ? 'Tú' : esc(m.name)}</h2><button class="btn2" data-act="cNew" data-u="${esc(m.id)}">＋ Añadir apartado</button></div>
     ${trackersFor(m.id).map(([k, e, l]) => { const c = customOf(k), sh = !!(settingsOf(m.id).share || {})[k]; return `<label class="switch"><span>${e} ${esc(l)}${c ? ` <button class="lnk small" data-act="cEdit" data-id="${esc(c.id)}">editar</button>` : ''}${m.id !== me.id && isOnFor(m.id, k) ? ` <span class="small mute">${sh ? '👁 lo comparte' : '🔒 solo lo ve ' + (fem(m.id) ? 'ella' : 'él')}</span>` : ''}</span><input type="checkbox" data-pen="${k}" data-u="${esc(m.id)}" ${isOnFor(m.id, k) ? 'checked' : ''}></label>`; }).join('')}
+    <h3 style="font-size:15px;margin:16px 0 8px">🎬 Carpetas de vídeos</h3>
+    <div class="list3">${foldersOf(m.id).map((f) => `<div class="row sb" style="flex-wrap:nowrap"><span class="b"><span class="fdot" style="background:${esc(f.color || '#f9c8d6')}"></span>${esc(f.emoji || '📁')} ${esc(f.name || '')}</span><span class="row" style="gap:6px"><span class="small mute">${f.shared ? '👁 compartida' : '🔒 privada'}</span><button class="btn2 sq" data-act="fEdit" data-id="${esc(f.id)}" aria-label="Editar">✎</button></span></div>`).join('') || '<p class="small mute" style="margin:0">Sin carpetas.</p>'}</div>
+    <button class="btn2" data-act="fNew" data-u="${esc(m.id)}" style="margin-top:10px">＋ Carpeta para ${m.id === me.id ? 'ti' : esc(m.name)}</button>
   </section>`).join('')}</div>`;
 }
 async function setEnabledFor(uid, k, on) {
@@ -626,6 +735,7 @@ const ACTIONS = {
     if (ui.token && !confirm('Si creas un código nuevo, el atajo que ya tengas dejará de funcionar hasta que pongas el nuevo. ¿Seguir?')) return;
     try { ui.token = { token: await api.rpc('journal_new_token', {}), last_used: null }; render(); } catch (err) { toast('No se ha podido crear: ' + err.message); }
   },
+  copySave: async () => { const i = $('#svUrl'); try { await navigator.clipboard.writeText(i.value); toast('Enlace copiado'); } catch { i.select(); document.execCommand('copy'); toast('Enlace copiado'); } },
   copyUrl: async () => { try { await navigator.clipboard.writeText(importUrl()); toast('Enlace copiado'); } catch { const i = $('#impUrl'); if (i) { i.select(); document.execCommand('copy'); toast('Enlace copiado'); } } },
   emo: (el) => { const ds = curDs(), l = new Set(dataOf(me.id, ds, 'emotions').list || []); if (l.has(el.dataset.v)) l.delete(el.dataset.v); else l.add(el.dataset.v); saveEntry('emotions', ds, { list: [...l] }); el.setAttribute('aria-pressed', String(l.has(el.dataset.v))); },
   multi: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f || 'list', d = { ...dataOf(me.id, ds, k) }, l = new Set(d[f] || []); if (l.has(el.dataset.v)) l.delete(el.dataset.v); else l.add(el.dataset.v); d[f] = [...l]; saveEntry(k, ds, d); el.setAttribute('aria-pressed', String(l.has(el.dataset.v))); },
@@ -633,6 +743,12 @@ const ACTIONS = {
   lvl: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f, d = { ...dataOf(me.id, ds, k) }, v = Number(el.dataset.v); d[f] = d[f] === v ? null : v; saveEntry(k, ds, d); render(); },
   step: (el) => { const ds = curDs(), k = el.dataset.k, f = el.dataset.f, d = { ...dataOf(me.id, ds, k) }, max = Number(el.dataset.max || 9999); d[f] = Math.max(0, Math.min(max, Math.round(((d[f] || 0) + Number(el.dataset.v)) * 10) / 10)); saveEntry(k, ds, d); render(); },
   count: (el) => { const ds = curDs(), k = el.dataset.k, d = { ...dataOf(me.id, ds, k) }, v = Number(el.dataset.v); d.n = (d.n || 0) === v ? v - 1 : v; saveEntry(k, ds, d); render(); },
+  fOpen: (el) => { ui.folder = el.dataset.id; render(); window.scrollTo(0, 0); },
+  fBack: () => { ui.folder = null; render(); },
+  fNew: (el) => folderForm(null, el.dataset.u || me.id),
+  fEdit: (el) => { const f = S.journal_folders.find((x) => x.id === el.dataset.id); if (f) folderForm(f); },
+  vAdd: (el) => addVideo(el.dataset.f || null),
+  vOpen: (el) => { const v = S.journal_saves.find((x) => x.id === el.dataset.id); if (v) openVideo(v); },
   cDone: (el) => { const ds = curDs(), k = el.dataset.k, d = { ...dataOf(me.id, ds, k) }, v = el.dataset.v === '1'; d.done = d.done === v ? null : v; saveEntry(k, ds, d); render(); },
   cNew: (el) => customForm(null, el.dataset.u),
   cEdit: (el) => { const c = S.journal_custom.find((x) => x.id === el.dataset.id); if (c) customForm(c); },

@@ -1,5 +1,5 @@
 // Pétalo · service worker: funciona sin conexión, se actualiza solo y recibe avisos.
-const CACHE = 'petalo-v6';
+const CACHE = 'petalo-v7';
 const SHELL = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/api.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 
 self.addEventListener('install', (e) => { e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).catch(() => {})); self.skipWaiting(); });
