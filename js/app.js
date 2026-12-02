@@ -34,7 +34,7 @@ const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quier
 let api, user;
 const S = Object.fromEntries(TABLES.map((t) => [t, []]));
 let me = null, partner = null, view = 'hoy', urls = {}, postedToday = [], photoSt = { state: 'cerrada' };
-const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false, counter: null, cMonth: 0, rec: 'chat' };
+const ui = { planes: 'rutinas', rutFilter: 'all', quiero: 'suyo', pelis: 'porver', pick: null, recLimit: 21, addTodo: false, counter: null, cMonth: 0, rec: 'chat', mDay: 0 };
 
 const member = (id) => S.members.find((m) => m.id === id);
 const nameOf = (id) => (id == null ? 'Los dos' : member(id)?.name || 'Alguien');
@@ -46,6 +46,8 @@ boot();
 async function boot() {
   document.title = APP_NAME;
   try { api = await createApi(); } catch (e) { return fatal('No se ha podido cargar la app. Revisa la conexión y vuelve a abrirla.'); }
+  const qp = new URLSearchParams(location.search);
+  if (qp.has('state') && (qp.has('code') || qp.has('error'))) return spotifyReturn(qp);
   user = await api.session();
   if (!user) return renderLogin();
   await enter();
@@ -61,8 +63,8 @@ async function enter() {
   route();
   registerSW();
   refreshPushState();
-  setInterval(async () => { if (document.hidden) return; if (photoSt.state !== 'cerrada' || photoDay !== today()) { photoDay = today(); await refreshPosted(); } if (view === 'hoy') render(); }, 60e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshAll(); });
+  setInterval(async () => { if (document.hidden) return; if (photoSt.state !== 'cerrada' || photoDay !== today()) { photoDay = today(); await refreshPosted(); } if (view === 'hoy') { render(); spRefresh(); } }, 60e3);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); spRefresh(true); } });
 }
 async function loadAll() { const res = await Promise.all(TABLES.map((t) => api.loadTable(t))); TABLES.forEach((t, i) => { S[t] = res[i]; }); await refreshPosted(); await loadUrls(); }
 async function refreshAll() { try { await loadAll(); render(); } catch {} }
@@ -93,6 +95,18 @@ function onRemote(table, payload) {
       render();
     } catch {}
   }, 250);
+}
+async function spotifyReturn(qp) {
+  history.replaceState(null, '', location.pathname);
+  const show = (ok, msg) => {
+    $('#gate').innerHTML = `<div class="gate"><div class="sheet"><div class="logo">${esc(APP_NAME)}</div><h2 style="margin:6px 0">${ok ? 'Spotify conectado' : 'No se ha podido conectar Spotify'}</h2><p>${esc(msg)}</p><button class="btn btn-wide" id="spBack">Volver a ${esc(APP_NAME)}</button></div></div>`;
+    $('#spBack').onclick = () => location.replace(location.pathname);
+  };
+  $('#gate').innerHTML = `<div class="gate"><div class="sheet"><div class="logo">${esc(APP_NAME)}</div><p class="b">Conectando con Spotify…</p></div></div>`;
+  if (qp.get('error')) return show(false, qp.get('error') === 'access_denied' ? 'Has cancelado el permiso en Spotify. Puedes volver a intentarlo desde Ajustes.' : 'Spotify ha respondido: ' + qp.get('error'));
+  if (api.mode === 'demo') return show(false, 'En el modo de prueba no se conecta Spotify.');
+  try { await api.spotify('callback', { code: qp.get('code'), state: qp.get('state') }); show(true, 'Listo. Si esto se ha abierto en una ventana de Safari, ciérrala y vuelve a la app: tu música ya aparece en Dúo.'); }
+  catch (e) { show(false, e.message); }
 }
 function fatal(msg) { $('#gate').innerHTML = `<div class="gate"><div class="sheet"><div class="logo">${esc(APP_NAME)}</div><p>${esc(msg)}</p><button class="btn" onclick="location.reload()">Reintentar</button></div></div>`; }
 
@@ -159,6 +173,7 @@ function route() {
   if (view !== 'recuento') ui.counter = null;
   $('#sideMe').textContent = `${me.name} · Ajustes`;
   render(); window.scrollTo(0, 0);
+  if (view === 'hoy' || (view === 'recuerdos' && ui.rec === 'mus')) spRefresh();
 }
 function renderNav() {
   const unread = unreadChat();
@@ -285,6 +300,7 @@ function vHoy() {
         : '<p class="small mute b" style="margin:10px 0 0">Ya has repetido la de hoy. Las dos quedan en Recuerdos.</p>') : ''}
       <p class="small mute" style="margin:10px 0 0">${mine ? (partner && !theirs ? `Cuando ${esc(pName)} suba la suya, sumáis un día más de racha.` : '') : photoSt.state === 'abierta' ? `Una al día, cuando queráis. La de ${esc(pName)} se desbloquea cuando subes la tuya${st ? ` · no perdáis la racha de ${st} ${st === 1 ? 'día' : 'días'}` : ''}.` : 'Mañana, otra oportunidad.'}</p>
     </section>
+    ${vMusicCard()}
     ${sug ? `<section class="card"><h2>¿Y si…?</h2><p class="b" style="margin:6px 0 10px">${esc(sug.txt)}</p><div class="row" style="justify-content:space-between"><span class="small mute b">De vuestra lista de cosas que hacer</span><a class="btn2" style="display:inline-flex;align-items:center;min-height:40px;padding:0 16px;border-radius:999px;text-decoration:none;color:var(--ink)" href="#planes" data-act="goCosas">Ver lista</a></div></section>` : ''}
     <section class="card"><h2>Planes que tocan</h2>
       <div class="stack" style="margin-top:10px">${pend.length ? pend.map(({ r, s }) => `<div class="row" style="border-left:6px solid ${colorOf(r.who)};padding-left:10px;flex-wrap:nowrap"><div style="flex:1"><b>${esc(r.title)}</b><div class="st ${s.k}">${esc(s.txt)} · ${esc(nameOf(r.who))}</div></div><b class="count" style="--c:${colorOf(r.who)}">${s.c}/${s.goal}</b><button class="plus" style="--c:${colorOf(r.who)};min-height:40px;padding:0 14px" data-act="rplus" data-id="${esc(r.id)}">+1</button></div>`).join('') : '<p class="mute" style="margin:0">Todo cumplido por ahora.</p>'}</div>
@@ -416,8 +432,9 @@ function vPelis() {
 
 /* ================= RECUERDOS ================= */
 function vRecuerdos() {
-  const seg = `<div class="seg" role="group" aria-label="Sección"><button data-act="recTab" data-v="chat" aria-pressed="${ui.rec === 'chat'}">Chat de hoy</button><button data-act="recTab" data-v="rec" aria-pressed="${ui.rec === 'rec'}">Recuerdos</button></div>`;
+  const seg = `<div class="seg" role="group" aria-label="Sección"><button data-act="recTab" data-v="chat" aria-pressed="${ui.rec === 'chat'}">Chat</button><button data-act="recTab" data-v="rec" aria-pressed="${ui.rec === 'rec'}">Recuerdos</button><button data-act="recTab" data-v="mus" aria-pressed="${ui.rec === 'mus'}">Música</button></div>`;
   if (ui.rec === 'chat') return `<div class="top"><div><h1>Recuerdos</h1></div></div>${seg}${vChat()}`;
+  if (ui.rec === 'mus') return `<div class="top"><div><h1>Recuerdos</h1></div></div>${seg}${vMusica()}`;
   return vRecuerdosMain(seg);
 }
 function vRecuerdosMain(seg) {
@@ -451,6 +468,76 @@ function vRecuerdosMain(seg) {
   <div class="row" style="justify-content:space-between;margin:24px 0 10px"><h2 style="font-size:19px">Conversaciones</h2><span class="small mute b">${chatDays.length}</span></div>
   <div class="stack">${chatDays.length ? chatDays.slice(0, 60).map((k) => { const ms = S.messages.filter((m) => m.day === k).sort((a, b) => a.created_at.localeCompare(b.created_at)); const dd = dDate(strDn(k)); return `<button class="item" style="text-align:left;width:100%;font:inherit;color:inherit" data-act="chatDay" data-v="${esc(k)}"><div class="tx"><b>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][dd.getDay()]} ${dd.getDate()} de ${MES[dd.getMonth()]}${dd.getFullYear() !== dDate(today()).getFullYear() ? ' de ' + dd.getFullYear() : ''}</b><div class="small mute" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(nameOf(ms[ms.length - 1].from_id))}: ${esc(ms[ms.length - 1].body)}</div></div><span class="small mute b" style="padding-right:8px">${ms.length} mensajes</span></button>`; }).join('')
     : '<p class="small mute">Cada noche, la conversación del día se guarda aquí.</p>'}</div>`;
+}
+
+
+/* ================= MÚSICA (Spotify) ================= */
+const spOf = (id) => S.spotify_status.find((x) => x.user_id === id);
+const NOTE = '<path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/>';
+const agoShort = (iso) => { const m = Math.round((Date.now() - Date.parse(iso)) / 6e4); return m < 1 ? 'ahora mismo' : m < 60 ? `hace ${m} min` : m < 24 * 60 ? `hace ${Math.round(m / 60)} h` : ago(iso); };
+const isLive = (st) => st && st.connected && st.is_playing && Date.now() - Date.parse(st.updated_at) < 3 * 6e4;
+const cover = (img, size = 56) => img ? `<img class="cover" src="${esc(img)}" alt="" loading="lazy" style="width:${size}px;height:${size}px">` : `<span class="cover ph0" style="width:${size}px;height:${size}px">${svg(NOTE)}</span>`;
+const safeUrl = (u) => (/^https:\/\/open\.spotify\.com\//.test(u || '') ? u : null);
+function trackRow(t, extra = '', size = 56) {
+  const u = safeUrl(t.url), inner = `${cover(t.image, size)}<div class="tx"><b>${esc(t.title || 'Algo')}</b><div class="small mute">${esc(t.artists || '')}</div>${extra}</div>`;
+  return u ? `<a class="trk" href="${esc(u)}" target="_blank" rel="noopener">${inner}</a>` : `<div class="trk">${inner}</div>`;
+}
+function nowPlaying(id, who) {
+  const st = spOf(id);
+  if (!st || !st.connected) return `<p class="small mute b" style="margin:0">${esc(who)} aún no ha conectado su Spotify.</p>`;
+  if (!st.title) return `<p class="small mute b" style="margin:0">${esc(who)} todavía no ha escuchado nada desde que conectó Spotify.</p>`;
+  if (isLive(st)) {
+    const dur = st.duration_ms || 0, pos = Math.min(dur, (st.progress_ms || 0) + (Date.now() - Date.parse(st.updated_at)));
+    return trackRow(st, `<div class="small b" style="color:var(--wineInk);display:flex;align-items:center;gap:6px;margin-top:2px"><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span>Escuchando ahora</div>${dur ? `<div class="prog"><span style="width:${Math.round(pos / dur * 100)}%"></span></div>` : ''}`);
+  }
+  return trackRow(st, `<div class="small mute b" style="margin-top:2px">Lo último que escuchó · ${esc(agoShort(st.last_playing_at || st.updated_at))}</div>`);
+}
+function vMusicCard() {
+  if (!partner) return '';
+  const mine = spOf(me.id), theirs = spOf(partner.id);
+  const myLine = !mine || !mine.connected
+    ? `<div class="row" style="justify-content:space-between;margin-top:12px"><span class="small mute b">Conecta el tuyo para que ${esc(partner.name)} vea lo que escuchas</span><button class="btn2" style="min-height:40px;padding:0 14px" data-act="spConnect">Conectar mi Spotify</button></div>`
+    : isLive(mine) ? `<p class="small mute b" style="margin:12px 0 0">Tú: ${esc(mine.title)} · ${esc(mine.artists || '')}</p>` : '';
+  if (!theirs?.connected && !mine?.connected) return `<section class="card"><h2>Música</h2><p class="small mute" style="margin:4px 0 0">Conectad vuestro Spotify y cada uno verá lo que escucha el otro, aunque tenga Dúo cerrada.</p>${myLine}</section>`;
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Qué escucha ${esc(partner.name)}</h2><a href="#recuerdos" class="small b" style="color:var(--wineInk)" data-act="goMusica">Historial</a></div><div style="margin-top:10px">${nowPlaying(partner.id, partner.name)}</div>${myLine}</section>`;
+}
+let spLast = 0;
+async function spRefresh(force) {
+  if (api.mode === 'demo' || (!force && Date.now() - spLast < 45e3)) return;
+  if (!S.spotify_status.some((x) => x.connected)) return;
+  spLast = Date.now();
+  try { await api.spotify('refresh'); const [st, h] = await Promise.all([api.loadTable('spotify_status'), api.loadTable('spotify_history')]); S.spotify_status = st; S.spotify_history = h; if (view === 'hoy' || (view === 'recuerdos' && ui.rec === 'mus')) render(); } catch {}
+}
+function topTracks(rows, n) {
+  const m = new Map();
+  for (const r of rows) { const k = r.track_id || r.title; const e = m.get(k) || { ...r, n: 0 }; e.n++; m.set(k, e); }
+  return [...m.values()].sort((a, b) => b.n - a.n || b.played_at.localeCompare(a.played_at)).slice(0, n);
+}
+function vMusica() {
+  const people = [me, partner].filter(Boolean);
+  const d = today() + ui.mDay, dd = dDate(d);
+  const dayLabel = ui.mDay === 0 ? 'Hoy' : ui.mDay === -1 ? 'Ayer' : `${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][dd.getDay()]} ${dd.getDate()} de ${MES[dd.getMonth()]}`;
+  const H = S.spotify_history;
+  const t = today(), m0 = dn(new Date(dDate(t).getFullYear(), dDate(t).getMonth(), 1, 12));
+  // Canción del mes: la que más os ha sonado a los dos
+  let song = null;
+  if (people.length === 2) {
+    const month = H.filter((r) => dn(r.played_at) >= m0), cnt = new Map();
+    for (const r of month) { const k = r.track_id || r.title; const e = cnt.get(k) || { r, a: 0, b: 0 }; if (r.user_id === me.id) e.a++; else e.b++; cnt.set(k, e); }
+    const all = [...cnt.values()], both = all.filter((e) => e.a && e.b);
+    song = (both.length ? both : all).sort((x, y) => (Math.min(y.a, y.b) - Math.min(x.a, x.b)) || (y.a + y.b - x.a - x.b))[0] || null;
+    if (song) song.shared = both.length > 0;
+  }
+  const anyConnected = people.some((p) => spOf(p.id)?.connected);
+  return `<div class="grid">
+    ${!anyConnected ? `<section class="card"><h2>Música</h2><p class="small mute" style="margin:4px 0 12px">Conectad vuestro Spotify desde Ajustes y aquí se irá guardando lo que escucháis cada día.</p><button class="btn" data-act="spConnect">Conectar mi Spotify</button></section>` : ''}
+    ${people.map((p) => `<section class="card"><h2 style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</h2><div style="margin-top:10px">${nowPlaying(p.id, p.id === me.id ? 'Tú' : p.name).replace('aún no ha conectado', p.id === me.id ? 'aún no has conectado' : 'aún no ha conectado')}</div></section>`).join('')}
+    ${song ? `<section class="sum"><div class="small b" style="opacity:.8">${song.shared ? 'VUESTRA CANCIÓN DEL MES' : 'LA MÁS ESCUCHADA DEL MES'}</div><div style="display:flex;gap:14px;align-items:center;margin-top:10px">${cover(song.r.image, 72)}<div style="min-width:0"><div style="font-size:19px;font-weight:900;line-height:1.2">${esc(song.r.title)}</div><div class="small" style="opacity:.85">${esc(song.r.artists || '')}</div><div class="small b" style="opacity:.85;margin-top:4px">Tú ${song.a} ${song.a === 1 ? 'vez' : 'veces'} · ${esc(partner.name)} ${song.b} ${song.b === 1 ? 'vez' : 'veces'}</div></div></div></section>` : ''}
+  </div>
+  <div class="row" style="justify-content:space-between;margin:20px 0 10px"><h2 style="font-size:19px">${esc(dayLabel)}</h2><div class="row"><button class="btn2" style="min-height:40px;padding:0 14px" data-act="mDay" data-v="-1" aria-label="Día anterior">‹</button><button class="btn2" style="min-height:40px;padding:0 14px" data-act="mDay" data-v="1" aria-label="Día siguiente" ${ui.mDay === 0 ? 'disabled' : ''}>›</button></div></div>
+  <div class="grid">${people.map((p) => { const rows = H.filter((r) => r.user_id === p.id && dn(r.played_at) === d).sort((a, b) => b.played_at.localeCompare(a.played_at)); return `<section class="card"><div class="row" style="justify-content:space-between"><h2 style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</h2><span class="small mute b">${rows.length} ${rows.length === 1 ? 'canción' : 'canciones'}</span></div><div class="stack" style="margin-top:10px">${rows.length ? rows.slice(0, 80).map((r) => trackRow(r, `<div class="small mute b">${hhmm(r.played_at)}</div>`, 44)).join('') : '<p class="small mute" style="margin:0">Nada este día.</p>'}</div></section>`; }).join('')}</div>
+  <h2 style="font-size:19px;margin:20px 0 10px">Lo más escuchado esta semana</h2>
+  <div class="grid">${people.map((p) => { const top = topTracks(H.filter((r) => r.user_id === p.id && dn(r.played_at) > t - 7), 5); return `<section class="card"><h2 style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</h2><div class="stack" style="margin-top:10px">${top.length ? top.map((r, i) => trackRow(r, `<div class="small mute b">${r.n} ${r.n === 1 ? 'vez' : 'veces'}</div>`, 44).replace(/^<(a|div) class="trk"/, `<$1 class="trk" data-n="${i + 1}"`)).join('') : '<p class="small mute" style="margin:0">Aún nada esta semana.</p>'}</div></section>`; }).join('')}</div>`;
 }
 
 /* ================= CHAT ================= */
@@ -601,7 +688,7 @@ document.addEventListener('click', async (e) => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const a = el.dataset.act, id = el.dataset.id, v = el.dataset.v;
   const act = ACTIONS[a]; if (!act) return;
-  if (el.tagName === 'A' && a !== 'goCosas') e.preventDefault();
+  if (el.tagName === 'A' && a !== 'goCosas' && a !== 'goMusica') e.preventDefault();
   try { await act(id, v, el, e); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
 });
 document.addEventListener('change', async (e) => {
@@ -611,7 +698,10 @@ document.addEventListener('change', async (e) => {
 const ACTIONS = {
   settings: openSettings,
   camera: () => openCamera(),
-  recTab: (_, v) => { ui.rec = v; render(); },
+  recTab: (_, v) => { ui.rec = v; if (v === 'mus') spRefresh(); render(); },
+  mDay: (_, v) => { ui.mDay = Math.min(0, ui.mDay + Number(v)); render(); },
+  spConnect: async (_, __, el) => { el.disabled = true; try { const r = await api.spotify('start'); location.href = r.url; } catch (err) { toast('No se ha podido conectar: ' + err.message); el.disabled = false; } },
+  spOff: async (_, __, el) => { el.disabled = true; try { await api.spotify('disconnect'); S.spotify_status = await api.loadTable('spotify_status'); toast('Spotify desconectado'); closeModal(); openSettings(); render(); } catch (err) { toast('No se ha podido desconectar: ' + err.message); el.disabled = false; } },
   chatDay: (_, k) => { const ms = S.messages.filter((m) => m.day === k).sort((a, b) => a.created_at.localeCompare(b.created_at)); const dd = dDate(strDn(k)); openModal(`<h2>${dd.getDate()} de ${MES[dd.getMonth()]} ${dd.getFullYear()}</h2><div class="chat" style="max-height:65dvh">${bubbles(ms)}</div><div class="foot"><button class="btn" data-close>Cerrar</button></div>`); },
   cnew: () => counterForm(null),
   cpreset: (_, v) => counterForm(null, v),
@@ -630,6 +720,7 @@ const ACTIONS = {
   hideInstall: () => { LS.set('duo.hideInstall', true); render(); },
   install: async () => { if (deferredInstall) { deferredInstall.prompt(); await deferredInstall.userChoice.catch(() => {}); deferredInstall = null; render(); } },
   goCosas: () => { ui.planes = 'cosas'; },
+  goMusica: () => { ui.rec = 'mus'; spRefresh(); },
   poke: async (_, __, el) => { el.disabled = true; await api.insert('pokes', {}); toast(`Toque enviado a ${partner.name}`); setTimeout(() => { el.disabled = false; }, 4000); },
   planesTab: (_, v) => { ui.planes = v; render(); },
   rfilter: (_, v) => { ui.rutFilter = v; render(); },
@@ -912,6 +1003,11 @@ function openSettings() {
     <div class="row"><label class="btn2" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;cursor:pointer">Elegir imagen<input type="file" accept="image/*" id="bgFile" hidden></label>
       ${LS.get('duo.bg', null) ? '<button type="button" class="btn2" data-act="bgOff">Quitar fondo</button>' : ''}</div>
     ${LS.get('duo.bg', null) ? `<label class="f" for="bgOp">Intensidad del fondo</label><input id="bgOp" type="range" min="0.1" max="0.9" step="0.05" value="${LS.get('duo.bgop', 0.35)}" style="width:100%">` : ''}
+    <h2 style="font-size:18px;margin-top:18px">Spotify</h2>
+    <div class="row">${spOf(me.id)?.connected ? '<span class="b" style="color:var(--ok)">Conectado</span><button type="button" class="btn2" data-act="spOff">Desconectar</button>' : '<span class="mute b">Sin conectar</span><button type="button" class="btn" data-act="spConnect">Conectar mi Spotify</button>'}</div>
+    <label class="row b" style="margin-top:12px;gap:10px;cursor:pointer;flex-wrap:nowrap"><input type="checkbox" id="sMus" ${me.music_alerts !== false ? 'checked' : ''} style="width:22px;height:22px;flex:none;accent-color:var(--wine)"><span>Avisarme cuando ${esc(partner ? partner.name : 'mi pareja')} ponga música</span></label>
+    <p class="small mute" style="margin:4px 0 0">Como mucho un aviso por hora, solo cuando empieza a escuchar tras un rato sin música.</p>
+    <h2 style="font-size:18px;margin-top:18px">Avisos</h2>
     <label class="f">Avisos en este dispositivo</label>
     <div class="row">${pushState === 'on' ? '<span class="b" style="color:var(--ok)">Activados</span><button type="button" class="btn2" data-act="pushTest">Probar</button><button type="button" class="btn2" data-act="pushOff">Desactivar</button>'
       : pushState === 'off' ? '<span class="mute b">Desactivados</span><button type="button" class="btn" data-act="pushOn">Activar</button>'
@@ -926,6 +1022,7 @@ function openSettings() {
     pickSw('sC', (c) => { col = c; }); pickSw('sB', (c) => { both = c; });
     const ac = $('#accCustom'); if (ac) ac.oninput = () => { LS.set('duo.accent', ac.value); applyLook(); };
     const bf = $('#bgFile'); if (bf) bf.onchange = async () => { const f = bf.files[0]; if (f) { await pickBackground(f); closeModal(); openSettings(); } };
+    const mu = $('#sMus'); if (mu) mu.onchange = async () => { const v = mu.checked; try { await api.update('members', { id: me.id }, { music_alerts: v }); me.music_alerts = v; toast(v ? 'Te avisaré cuando ponga música' : 'Ya no te avisaré de la música'); } catch (err) { mu.checked = !v; toast('No se ha podido guardar: ' + err.message); } };
     const bo = $('#bgOp'); if (bo) bo.oninput = () => { LS.set('duo.bgop', Number(bo.value)); applyLook(); };
     $('#sOut').onclick = async () => { await api.signOut(); location.reload(); };
     if ($('#dSwitch')) { $('#dSwitch').onclick = () => { api.switchUser(); location.reload(); }; $('#dReset').onclick = () => { api.reset(); location.reload(); }; }

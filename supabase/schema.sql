@@ -237,3 +237,6 @@ alter publication supabase_realtime add table
 --   y las fotos ya no se pueden borrar (todas quedan en Recuerdos).
 -- counters_and_chat: counters + counter_events (Recuento), messages (chat diario; solo se escribe en el día de hoy,
 --   se archiva por día), aviso push 'message', tablas añadidas al tiempo real.
+
+-- Migraciones spotify_now_playing + spotify_extra_columns: tablas spotify_status, spotify_history (lectura para la pareja),
+-- spotify_tokens y spotify_pending (solo servidor), members.music_alerts, settings.spotify_client_id, cron duo-spotify cada minuto.

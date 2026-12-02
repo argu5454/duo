@@ -2,7 +2,7 @@
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 export const TABLES = ['members', 'settings', 'routines', 'routine_marks', 'todos', 'todo_marks', 'wishes',
-  'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages'];
+  'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages', 'spotify_status', 'spotify_history'];
 
 const keyOf = (t, row) => t === 'wish_reservations' ? `${row.wish_id}|${row.by}`
   : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : row.id;
@@ -36,12 +36,19 @@ async function supabaseApi() {
     async savePush(sub) { const j = sub.toJSON(); ok(await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, p256dh: j.keys.p256dh, auth: j.keys.auth, ua: navigator.userAgent.slice(0, 200), updated_at: new Date().toISOString() })); },
     async removePush(endpoint) { await sb.from('push_subscriptions').delete().eq('endpoint', endpoint); },
     async testPush() { ok(await sb.rpc('push_test')); },
+    async spotify(action, extra = {}) {
+      const { data, error } = await sb.functions.invoke('spotify', { body: { action, ...extra } });
+      if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {} throw new Error(msg); }
+      if (data && data.error) throw new Error(data.error);
+      return data;
+    },
     async loadTable(t) {
       let q = sb.from(t).select('*');
       if (t === 'pokes') q = q.order('at', { ascending: false }).limit(30);
       if (t === 'daily_photos') q = q.order('day', { ascending: false }).limit(800);
       if (t === 'messages') q = q.order('created_at', { ascending: false }).limit(3000);
       if (t === 'counter_events') q = q.order('at', { ascending: false }).limit(10000);
+      if (t === 'spotify_history') q = q.order('played_at', { ascending: false }).limit(3000);
       return ok(await q) || [];
     },
     async insert(t, row) { return ok(await sb.from(t).insert(row).select().single()); },
@@ -98,6 +105,7 @@ function demoApi() {
     async signIn() {}, async signUp() { return 'ok'; }, async signOut() {}, async join() {},
     async whoPosted(day) { return (db.daily_photos || []).filter((r) => r.day === day).map((r) => r.user_id); },
     async savePush() {}, async removePush() {},
+    async spotify(action) { if (action === 'start') throw new Error('En el modo de prueba no se puede conectar Spotify'); return { ok: true }; },
     async testPush() { const r = await navigator.serviceWorker?.ready; if (r) r.showNotification('Dúo', { body: '¡Los avisos funcionan en este dispositivo! (modo de prueba)', icon: 'icons/icon-192.png' }); },
     async photoStatus(day) {
       // Igual que en el servidor: abierta todo el día. Con ?ventana=abierta|antes|cerrada se fuerza para probar.
@@ -196,6 +204,10 @@ function seed() {
     pokes: [],
     counters: [{ id: 'c1', title: 'Ducha', icon: '', created_at: iso(now - 60 * D) }, { id: 'c2', title: 'Gimnasio', icon: '', created_at: iso(now - 60 * D) }],
     counter_events: Array.from({ length: 70 }, (_, i) => ({ id: 'ce' + i, counter_id: i % 3 ? 'c1' : 'c2', user_id: i % 2 ? 'g' : 'e', at: iso(now - Math.floor(i * 0.8) * D - (i % 5) * 36e5) })),
+    spotify_status: [
+      { user_id: 'e', connected: true, is_playing: true, track_id: 't1', title: 'Canción de ejemplo', artists: 'Artista de ejemplo', album: 'Álbum', image: null, url: 'https://open.spotify.com/', progress_ms: 60000, duration_ms: 200000, updated_at: iso(now) },
+      { user_id: 'g', connected: true, is_playing: false, track_id: 't2', title: 'Otra canción', artists: 'Otro artista', album: 'Álbum', image: null, url: 'https://open.spotify.com/', updated_at: iso(now - 2 * 36e5), last_playing_at: iso(now - 2 * 36e5) }],
+    spotify_history: Array.from({ length: 24 }, (_, i) => ({ id: 'sh' + i, user_id: i % 2 ? 'g' : 'e', track_id: 'k' + (i % 5), title: ['Canción A', 'Canción B', 'Canción C', 'Canción D', 'Canción E'][i % 5], artists: 'Artista de ejemplo', image: null, url: 'https://open.spotify.com/', played_at: iso(now - i * 3 * 36e5) })),
     messages: [
       { id: 'mm1', from_id: 'e', body: '¿Peli esta noche?', day: day(now - D), created_at: iso(now - D) },
       { id: 'mm2', from_id: 'g', body: 'Venga, elige tú', day: day(now - D), created_at: iso(now - D + 6e4) },

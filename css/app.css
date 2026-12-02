@@ -190,3 +190,20 @@ table.hist td.num,table.hist th.num{text-align:right;font-variant-numeric:tabula
 .gear{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:0 14px}
 .gear svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 @media(min-width:900px){.gear{display:none}}
+
+/* ===== Música ===== */
+.trk{display:flex;gap:12px;align-items:center;text-decoration:none;color:inherit;min-width:0;border-radius:12px}
+a.trk:hover .tx b{text-decoration:underline}
+.trk .tx{min-width:0;flex:1}
+.trk .tx b,.trk .tx .small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.trk[data-n]::before{content:attr(data-n);font-weight:900;font-size:18px;width:18px;text-align:center;color:var(--wineInk);flex:none}
+.cover{flex:none;border-radius:10px;object-fit:cover;background:var(--soft);display:inline-grid;place-items:center}
+.cover.ph0 svg{width:45%;height:45%;stroke:var(--wineInk);fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.prog{height:4px;border-radius:4px;background:var(--soft);margin-top:6px;overflow:hidden}
+.prog span{display:block;height:100%;background:var(--wine)}
+.eq{display:inline-flex;gap:2px;align-items:flex-end;height:12px}
+.eq i{display:block;width:3px;background:currentColor;border-radius:2px;animation:eq 1s ease-in-out infinite}
+.eq i:nth-child(2){animation-delay:-.4s}.eq i:nth-child(3){animation-delay:-.7s}
+@keyframes eq{0%,100%{height:3px}50%{height:12px}}
+@media (prefers-reduced-motion:reduce){.eq i{animation:none;height:8px}}
+.sum .cover.ph0{background:rgba(255,255,255,.2)}.sum .cover.ph0 svg{stroke:currentColor}
