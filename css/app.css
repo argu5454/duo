@@ -290,3 +290,8 @@ a.trk:hover .tx b{text-decoration:underline}
 .leaflet-control-attribution{font-size:9px}
 @media (max-width:380px){.moods button small{font-size:9.5px}.acts4 button{font-size:12px}}
 @media (pointer:fine){.hscroll{scrollbar-width:thin;scrollbar-color:var(--line) transparent}.hscroll::-webkit-scrollbar{display:block;height:6px}.hscroll::-webkit-scrollbar-thumb{background:var(--line);border-radius:6px}}
+.pin.spot span{width:15px;height:15px;border-width:2px;background:#e0a100}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--wine);border:2px solid #fff;box-shadow:0 0 0 1px var(--line);margin-right:6px;vertical-align:0}
+.dot.spot{background:#e0a100;width:8px;height:8px}
+.legend{display:flex;gap:12px;font-size:12px;font-weight:800;color:var(--mute);align-items:center}
+.ymap{height:200px;border-radius:16px;overflow:hidden;background:var(--soft);isolation:isolate;position:relative;z-index:0;cursor:pointer}

@@ -177,9 +177,13 @@ Deno.serve(async (req) => {
         // Cuentas atrás: hoy (9:00) y mañana (21:00)
         const target = h === 9 ? today : today + 1, md = dayStr(target).slice(5);
         const { data: cds } = await sb.from("countdowns").select("*");
+        const { data: set } = await sb.from("settings").select("together_since").eq("id", 1).single();
         for (const c of cds || []) {
-          const hit = c.yearly ? String(c.date).slice(5) === md && strDn(c.date) <= target : c.date === dayStr(target);
+          const hit = c.monthly ? String(c.date).slice(8, 10) === dayStr(target).slice(8, 10) && strDn(c.date) < target
+            : c.yearly ? String(c.date).slice(5) === md && strDn(c.date) <= target : c.date === dayStr(target);
           if (!hit) continue;
+          // El mismo día del mesversario ya llega «Hoy hacéis X meses juntos»
+          if (c.monthly && h === 9 && set?.together_since && String(set.together_since).slice(8, 10) === String(c.date).slice(8, 10)) continue;
           msgs.push({ to: ms.map((m) => m.id), title: h === 9 ? "Hoy es el día" : "Mañana", tag: "cd-" + c.id, url: APP_URL + "#hoy",
             body: `${c.icon ? c.icon + " " : ""}${h === 9 ? "Hoy" : "Mañana"}: ${c.title}` });
         }

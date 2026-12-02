@@ -246,3 +246,5 @@ alter publication supabase_realtime add table
 -- notes (el destinatario solo ve las entregadas; note_seen). Fotos de la historia en photos/moments/.
 -- Avisos: triggers mood/letter/letter_opened/note; el tick horario reparte notas a las 9, fechas redondas,
 -- cuentas atrás (9:00 hoy, 21:00 mañana) y cartas que ya se pueden abrir.
+-- places_kind: places.kind 'city' (ciudad, uso principal) | 'spot' (sitio concreto, otro color).
+-- countdowns_monthly: countdowns.monthly (mesversario el día 1 de cada mes). Mapas con teselas de OpenStreetMap.

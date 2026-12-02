@@ -632,6 +632,7 @@ function openJuntos(celebrate = false) {
   openModal(`${T ? `<div class="juntos">${celebrate ? '<div class="party" aria-hidden="true">💞</div><h2 style="margin:0 0 4px">¡Feliz aniversario!</h2>' : ''}<div class="small b mute">JUNTOS DESDE EL ${esc(fullDate(T.s0).toUpperCase())}</div><div class="big">${T.days}</div><div class="b">días · ${esc(durTxt(T))}</div>${nm ? `<p class="small mute b" style="margin:6px 0 0">${nm.in === 1 ? 'Mañana' : `Dentro de ${nm.in} días`}: ${esc(nm.what)} juntos</p>` : ''}</div>${yearSummary()}` : '<h2>Juntos desde</h2><p class="mute">Pon la fecha en la que empezasteis.</p>'}
     <details style="margin-top:14px" ${T ? '' : 'open'}><summary class="small b mute" style="cursor:pointer;min-height:32px">Cambiar la fecha</summary><div class="row" style="margin-top:8px;flex-wrap:nowrap"><input class="f" type="date" id="tsD" value="${esc(set.together_since || '')}" style="flex:1;margin:0"><button class="btn2" id="tsS">Guardar</button></div></details>
     <div class="foot"><button class="btn" data-close>Cerrar</button></div>`, () => {
+    const ym = $('#yMap'); if (ym) staticMap(ym, S.places);
     $('#tsS').onclick = async () => { const v = $('#tsD').value; if (!v) return; try { await api.update('settings', { id: 1 }, { together_since: v }); set.together_since = v; closeModal(); render(); openJuntos(); } catch (err) { toast('No se ha podido guardar: ' + err.message); } };
   });
 }
@@ -657,10 +658,10 @@ function yearSummary() {
   const title = annivToday ? (years === 1 ? 'Vuestro primer año' : `Vuestro año número ${years}`) : years ? `Vuestro año número ${years + 1}, hasta hoy` : 'Vuestro primer año, hasta hoy';
   const moods = [me, partner].filter(Boolean).map((p) => { const k = fav(p.id); return k ? `${p.id === me.id ? 'Tú' : esc(p.name)}: casi siempre ${moodInfo(k)?.[1] || ''} ${esc(moodLabel(k, p.id).toLowerCase())}` : ''; }).filter(Boolean).join(' · ');
   return `<section class="sum" style="margin-top:14px"><div class="small b" style="opacity:.85">${esc(title.toUpperCase())}</div><div class="b" style="opacity:.85;margin-bottom:12px">${esc(sd(s))} ${dDate(s).getFullYear()} – ${esc(sd(e))} ${dDate(e).getFullYear()}</div>
-    <div class="ystats">${st(both.length, 'días con foto de los dos')}${st(best, 'racha más larga')}${st(planes, 'planes hechos')}${st(S.movies.filter((x) => x.seen_at && inR(x.seen_at)).length, 'pelis y series')}${st(S.messages.filter((x) => inR(x.created_at)).length, 'mensajes')}${st(S.songs.filter((x) => inR(x.created_at)).length, 'canciones dedicadas')}${st(S.letters.filter((x) => inR(x.created_at)).length, 'cartas')}${st(S.moments.filter((x) => inRd(x.day)).length, 'momentos')}${st(S.places.length, 'sitios')}</div>
+    <div class="ystats">${st(both.length, 'días con foto de los dos')}${st(best, 'racha más larga')}${st(planes, 'planes hechos')}${st(S.movies.filter((x) => x.seen_at && inR(x.seen_at)).length, 'pelis y series')}${st(S.messages.filter((x) => inR(x.created_at)).length, 'mensajes')}${st(S.songs.filter((x) => inR(x.created_at)).length, 'canciones dedicadas')}${st(S.letters.filter((x) => inR(x.created_at)).length, 'cartas')}${st(S.moments.filter((x) => inRd(x.day)).length, 'momentos')}${st(S.places.filter((p) => kindOf(p) === 'city').length, 'ciudades juntos')}</div>
     ${moods ? `<p class="small b" style="margin:12px 0 0;opacity:.9">${moods}</p>` : ''}
     ${song ? `<p class="small b" style="margin:8px 0 0;opacity:.9">Vuestra canción: «${esc(song.r.title)}»${song.r.artists ? ' · ' + esc(song.r.artists) : ''}</p>` : ''}
-  </section>${pick.length ? `<div class="collage">${pick.map((p) => `<img src="${esc(urls[p.path])}" alt="Foto de ${esc(nameOf(p.user_id))} del ${esc(sd(strDn(p.day)))}" loading="lazy">`).join('')}</div>` : ''}`;
+  </section>${S.places.length ? `<h3 class="bzh">Vuestro mapa</h3><div class="ymap" id="yMap" data-act="mapOpen" role="button" tabindex="0" aria-label="Abrir el mapa"></div><div class="row" style="justify-content:space-between;margin-top:6px">${LEGEND}<span class="small mute b">${esc(placeCount())}</span></div><p class="small b" style="margin:6px 0 0">${S.places.filter((p) => kindOf(p) === 'city').sort((a, b) => (a.day || '9').localeCompare(b.day || '9')).map((p) => esc(p.name)).join(' · ')}</p>` : ''}${pick.length ? `<div class="collage" style="margin-top:12px">${pick.map((p) => `<img src="${esc(urls[p.path])}" alt="Foto de ${esc(nameOf(p.user_id))} del ${esc(sd(strDn(p.day)))}" loading="lazy">`).join('')}</div>` : ''}`;
 }
 function anniversaryCheck() {
   const T = together(); if (!T || T.days <= 0) return false;
@@ -734,7 +735,9 @@ async function readLetter(id) {
   try { const body = l.from_id === me.id ? await api.letterBody(id) : await api.rpc('open_letter', { p_id: id }); letterView(l, body); } catch (err) { toast('No se ha podido abrir: ' + err.message); }
 }
 function nextOcc(c) {
-  const d = strDn(c.date); if (!c.yearly) return d;
+  const d = strDn(c.date);
+  if (c.monthly) { const t = dDate(today()), o = dDate(d); let n = dn(new Date(t.getFullYear(), t.getMonth(), o.getDate(), 12)); if (n < today()) n = dn(new Date(t.getFullYear(), t.getMonth() + 1, o.getDate(), 12)); return Math.max(n, d); }
+  if (!c.yearly) return d;
   const t = dDate(today()), o = dDate(d);
   let n = dn(new Date(t.getFullYear(), o.getMonth(), o.getDate(), 12));
   if (n < today()) n = dn(new Date(t.getFullYear() + 1, o.getMonth(), o.getDate(), 12));
@@ -852,25 +855,26 @@ function openBuzon(tab = 'cartas') {
 }
 
 /* ---------- cuenta atrás ---------- */
-const CD_ICONS = ['💞', '🎂', '✈️', '🏠', '🎉', '🎄', '🎁', '🎓', '🏖️', '🎟️', '🍽️', '📅'];
+const monthsTxt = (c, n) => { const a = dDate(strDn(c.date)), b = dDate(n), m = (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth(); return m % 12 === 0 && m ? plural(m / 12, 'año', 'años') : plural(m, 'mes', 'meses'); };
+const CD_ICONS = ['💗', '💞', '🎂', '✈️', '🏠', '🎉', '🎄', '🎁', '🎓', '🏖️', '🎟️', '🍽️', '📅'];
 function vCountdowns() {
   const list = S.countdowns.map((c) => ({ c, n: nextOcc(c) })).filter((x) => x.n >= today() - 2).sort((a, b) => a.n - b.n);
   return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Cuenta atrás</h2><button class="lnk" data-act="cdNew">Añadir</button></div>
-    <div class="hscroll" data-key="cd">${list.map(({ c, n }) => { const k = n - today(); return `<button class="cdc${k <= 0 ? ' now' : ''}" data-act="cdEdit" data-id="${esc(c.id)}"><span class="ic" aria-hidden="true">${esc(c.icon || '📅')}</span><span class="num">${k === 0 ? '¡Hoy!' : k === 1 ? 'Mañana' : k < 0 ? 'Pasó' : k}</span>${k > 1 ? '<span class="u">días</span>' : ''}<span class="t">${esc(c.title)}</span><span class="d">${esc(sd(n))}</span></button>`; }).join('')}<button class="cdc add" data-act="cdNew"><span class="ic" aria-hidden="true">＋</span><span class="t">Añadir</span><span class="d">viaje, cumple…</span></button></div></section>`;
+    <div class="hscroll" data-key="cd">${list.map(({ c, n }) => { const k = n - today(); return `<button class="cdc${k <= 0 ? ' now' : ''}" data-act="cdEdit" data-id="${esc(c.id)}"><span class="ic" aria-hidden="true">${esc(c.icon || '📅')}</span><span class="num">${k === 0 ? '¡Hoy!' : k === 1 ? 'Mañana' : k < 0 ? 'Pasó' : k}</span>${k > 1 ? '<span class="u">días</span>' : ''}<span class="t">${esc(c.title)}</span><span class="d">${esc(sd(n))}${c.monthly ? ' · ' + esc(monthsTxt(c, n)) : ''}</span></button>`; }).join('')}<button class="cdc add" data-act="cdNew"><span class="ic" aria-hidden="true">＋</span><span class="t">Añadir</span><span class="d">viaje, cumple…</span></button></div></section>`;
 }
 function cdForm(c) {
   openModal(`<form id="fCd"><h2>${c ? 'Editar' : 'Nueva cuenta atrás'}</h2>
     <label class="f" for="cdT">¿Qué?</label><input class="f" id="cdT" maxlength="60" required value="${esc(c?.title || '')}" placeholder="Viaje a Lisboa, la próxima vez que nos vemos…">
     <label class="f">Icono</label><div class="chips" id="cdI" style="margin-top:0">${CD_ICONS.map((i) => `<button type="button" class="chip emo" data-i="${i}" aria-pressed="${(c?.icon || '📅') === i}">${i}</button>`).join('')}</div>
     <label class="f" for="cdD">Fecha</label><input class="f" id="cdD" type="date" required value="${esc(c?.date || dayStr(today() + 7))}">
-    <label class="f">¿Se repite?</label>${optsHtml('cdY', [['0', 'Solo una vez'], ['1', 'Cada año']], c?.yearly ? '1' : '0')}
+    <label class="f">¿Se repite?</label>${optsHtml('cdY', [['0', 'Una vez'], ['m', 'Cada mes'], ['1', 'Cada año']], c?.monthly ? 'm' : c?.yearly ? '1' : '0')}
     <div class="foot">${c ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`, (m) => {
     bindOpts(m);
     let icon = c?.icon || '📅';
     m.querySelectorAll('#cdI [data-i]').forEach((b) => { b.onclick = () => { icon = b.dataset.i; m.querySelectorAll('#cdI [data-i]').forEach((x) => x.setAttribute('aria-pressed', String(x === b))); }; });
     dangerBtn(async () => { await api.remove('countdowns', { id: c.id }); S.countdowns = S.countdowns.filter((x) => x.id !== c.id); render(); toast('Borrada'); })(m);
     $('#fCd').onsubmit = async (e) => {
-      e.preventDefault(); const o = { title: $('#cdT').value.trim().slice(0, 60), date: $('#cdD').value, yearly: optsVal('cdY') === '1', icon };
+      e.preventDefault(); const o = { title: $('#cdT').value.trim().slice(0, 60), date: $('#cdD').value, yearly: optsVal('cdY') === '1', monthly: optsVal('cdY') === 'm', icon };
       if (!o.title || !o.date) return;
       try { if (c) { await api.update('countdowns', { id: c.id }, o); Object.assign(c, o); } else S.countdowns.push(await api.insert('countdowns', o)); closeModal(); render(); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
     };
@@ -927,20 +931,38 @@ function leaflet() {
   });
   return LF;
 }
-const TILES = 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
-const TILE_OPTS = { subdomains: 'abcd', maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> · © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>' };
-const pinIcon = (L) => L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [26, 30], iconAnchor: [13, 28], popupAnchor: [0, -26] });
+const TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
+const TILE_OPTS = { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>' };
+const pinIcon = (L, kind = 'city') => kind === 'spot'
+  ? L.divIcon({ className: 'pin spot', html: '<span></span>', iconSize: [20, 24], iconAnchor: [10, 22], popupAnchor: [0, -20] })
+  : L.divIcon({ className: 'pin', html: '<span></span>', iconSize: [26, 30], iconAnchor: [13, 28], popupAnchor: [0, -26] });
+const kindOf = (p) => (p.kind === 'spot' ? 'spot' : 'city');
+const placeCount = () => { const c = S.places.filter((p) => kindOf(p) === 'city').length, sp = S.places.length - c; return [c ? plural(c, 'ciudad', 'ciudades') : '', sp ? plural(sp, 'sitio', 'sitios') : ''].filter(Boolean).join(' · ') || 'Ninguno aún'; };
+const CITY_TYPES = ['city', 'town', 'village', 'municipality', 'hamlet', 'county', 'state', 'province', 'region', 'country', 'island', 'archipelago'];
+const cityName = (j) => { const a = j.address || {}; return a.city || a.town || a.village || a.municipality || a.county || j.name || ''; };
+const LEGEND = '<div class="legend"><span><i class="dot"></i>Ciudades</span><span><i class="dot spot"></i>Sitios concretos</span></div>';
+function staticMap(el, places) {
+  leaflet().then((L) => {
+    if (!el.isConnected) return;
+    const map = L.map(el, { zoomControl: false, dragging: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, touchZoom: false, tap: false });
+    map.attributionControl.setPrefix(false); L.tileLayer(TILES, TILE_OPTS).addTo(map);
+    const pts = places.map((p) => [p.lat, p.lng]);
+    for (const p of places) L.marker([p.lat, p.lng], { icon: pinIcon(L, kindOf(p)), interactive: false, keyboard: false }).addTo(map);
+    if (pts.length > 1) map.fitBounds(pts, { padding: [24, 24], maxZoom: 11 }); else map.setView(pts[0] || HOME, pts.length ? 10 : 5);
+    setTimeout(() => map.invalidateSize(), 80);
+  }).catch(() => {});
+}
 const HOME = [42.3439, -3.6969];
 function vSitios() {
-  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Nuestros sitios</h2><span class="small mute b">${plural(S.places.length, 'sitio', 'sitios')}</span></div>
+  return `<section class="card"><div class="row" style="justify-content:space-between"><h2>Nuestros sitios</h2><span class="small mute b">${esc(placeCount())}</span></div>
     <div class="mapmini" data-act="mapOpen" role="button" tabindex="0" aria-label="Abrir el mapa de vuestros sitios"><div id="miniMapSlot"></div><span class="mapcta">${S.places.length ? 'Abrir el mapa' : 'Añadir el primer sitio'}</span></div></section>`;
 }
 let mini = null, miniBusy = false;
-const placesSig = () => JSON.stringify(S.places.map((p) => [p.id, p.lat, p.lng]));
+const placesSig = () => JSON.stringify(S.places.map((p) => [p.id, p.lat, p.lng, p.kind]));
 function drawMini() {
   const L = window.L; mini.layer.clearLayers();
   const pts = S.places.map((p) => [p.lat, p.lng]);
-  for (const p of pts) L.marker(p, { icon: pinIcon(L), interactive: false, keyboard: false }).addTo(mini.layer);
+  for (const p of S.places) L.marker([p.lat, p.lng], { icon: pinIcon(L, kindOf(p)), interactive: false, keyboard: false }).addTo(mini.layer);
   if (pts.length > 1) mini.map.fitBounds(pts, { padding: [26, 26], maxZoom: 12 }); else mini.map.setView(pts[0] || HOME, pts.length ? 12 : 5);
   mini.sig = placesSig();
 }
@@ -958,53 +980,73 @@ async function mountMiniMap() {
   } catch {} finally { miniBusy = false; }
 }
 async function openMap(focusId) {
+  const item = (p) => `<div class="item"><button class="tx" style="flex:1;min-width:0;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:0;min-height:0" data-fly="${esc(p.id)}"><b><i class="dot${kindOf(p) === 'spot' ? ' spot' : ''}"></i>${esc(p.name)}</b><div class="small mute b">${p.day ? esc(shortDate(p.day)) : 'Sin fecha'}${p.note ? ' · ' + esc(p.note) : ''}</div></button><button class="btn2 sq" data-act="placeEdit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">✎</button></div>`;
+  const byDate = (a, b) => (b.day || '').localeCompare(a.day || '') || a.name.localeCompare(b.name);
+  const cities = S.places.filter((p) => kindOf(p) === 'city').sort(byDate), spots = S.places.filter((p) => kindOf(p) === 'spot').sort(byDate);
   openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Nuestros sitios</h2><button class="btn2 sq" data-close aria-label="Cerrar">×</button></div>
-    <form id="mS" data-nofocus class="row" style="flex-wrap:nowrap;margin:10px 0 6px"><input class="f" id="mq" placeholder="Buscar: Catedral de Burgos, Lisboa…" style="flex:1;margin:0" enterkeyhint="search"><button class="btn2">Buscar</button></form>
+    <form id="mS" data-nofocus class="row" style="flex-wrap:nowrap;margin:10px 0 6px"><input class="f" id="mq" placeholder="Busca una ciudad o un sitio" style="flex:1;margin:0" enterkeyhint="search"><button class="btn2">Buscar</button></form>
     <div id="mRes" class="stack"></div>
     <div id="bigMap" class="bigmap"></div>
-    <div class="row" style="justify-content:space-between;margin-top:8px"><span class="small mute b">Toca el mapa para añadir un sitio</span><button class="btn2" type="button" id="mGeo">📍 Estoy aquí</button></div>
-    <div class="stack" id="mList" style="margin-top:12px">${S.places.slice().sort((a, b) => (b.day || '').localeCompare(a.day || '')).map((p) => `<div class="item"><button class="tx" style="flex:1;min-width:0;text-align:left;font:inherit;color:inherit;background:none;border:0;padding:0" data-fly="${esc(p.id)}"><b>📍 ${esc(p.name)}</b><div class="small mute b">${p.day ? esc(shortDate(p.day)) : 'Sin fecha'}${p.note ? ' · ' + esc(p.note) : ''}</div></button><button class="btn2 sq" data-act="placeEdit" data-id="${esc(p.id)}" aria-label="Editar ${esc(p.name)}">✎</button></div>`).join('')}</div>`, async (m) => {
+    <div class="row" style="justify-content:space-between;margin-top:8px">${LEGEND}<button class="btn2" type="button" id="mGeo">📍 Estoy aquí</button></div>
+    <p class="small mute b" style="margin:4px 0 0">Toca el mapa para marcar una ciudad (o un sitio concreto).</p>
+    <h3 class="bzh">Ciudades · ${cities.length}</h3><div class="stack">${cities.map(item).join('') || '<p class="small mute">Busca una ciudad o toca el mapa.</p>'}</div>
+    ${spots.length ? `<h3 class="bzh">Sitios concretos · ${spots.length}</h3><div class="stack">${spots.map(item).join('')}</div>` : ''}`, async (m) => {
     let L; try { L = await leaflet(); } catch (err) { $('#bigMap').innerHTML = `<p class="small mute" style="padding:12px">${esc(err.message)}</p>`; return; }
     if (!$('#bigMap')) return;
     const map = L.map('bigMap', { zoomControl: true }); map.attributionControl.setPrefix(false);
     L.tileLayer(TILES, TILE_OPTS).addTo(map);
     const mk = {};
-    for (const p of S.places) mk[p.id] = L.marker([p.lat, p.lng], { icon: pinIcon(L), title: p.name }).addTo(map)
-      .bindPopup(`<b>${esc(p.name)}</b>${p.day ? `<br><span class="small">${esc(shortDate(p.day))}</span>` : ''}${p.note ? `<br><span class="small">${esc(p.note)}</span>` : ''}<br><button class="lnk small" data-act="placeEdit" data-id="${esc(p.id)}">Editar</button>`);
+    for (const p of S.places) mk[p.id] = L.marker([p.lat, p.lng], { icon: pinIcon(L, kindOf(p)), title: p.name, zIndexOffset: kindOf(p) === 'city' ? 100 : 0 }).addTo(map)
+      .bindPopup(`<b>${esc(p.name)}</b> <span class="small">${kindOf(p) === 'city' ? 'ciudad' : 'sitio'}</span>${p.day ? `<br><span class="small">${esc(shortDate(p.day))}</span>` : ''}${p.note ? `<br><span class="small">${esc(p.note)}</span>` : ''}<br><button class="lnk small" data-act="placeEdit" data-id="${esc(p.id)}">Editar</button>`);
     const pts = S.places.map((p) => [p.lat, p.lng]);
     const f = focusId && S.places.find((p) => p.id === focusId);
-    if (f) { map.setView([f.lat, f.lng], 14); mk[f.id].openPopup(); } else if (pts.length > 1) map.fitBounds(pts, { padding: [30, 30], maxZoom: 13 }); else map.setView(pts[0] || HOME, pts.length ? 13 : 6);
+    if (f) { map.setView([f.lat, f.lng], kindOf(f) === 'city' ? 11 : 15); mk[f.id].openPopup(); } else if (pts.length > 1) map.fitBounds(pts, { padding: [30, 30], maxZoom: 12 }); else map.setView(pts[0] || HOME, pts.length ? 11 : 6);
     setTimeout(() => map.invalidateSize(), 60);
-    map.on('click', (e) => placeForm({ lat: e.latlng.lat, lng: e.latlng.lng }));
-    m.querySelectorAll('[data-fly]').forEach((b) => { b.onclick = () => { const p = S.places.find((x) => x.id === b.dataset.fly); if (!p) return; map.setView([p.lat, p.lng], 14); mk[p.id].openPopup(); $('#bigMap').scrollIntoView({ block: 'center', behavior: 'smooth' }); }; });
+    map.on('click', (e) => placeForm({ lat: e.latlng.lat, lng: e.latlng.lng, guess: true }));
+    m.querySelectorAll('[data-fly]').forEach((b) => { b.onclick = () => { const p = S.places.find((x) => x.id === b.dataset.fly); if (!p) return; map.setView([p.lat, p.lng], kindOf(p) === 'city' ? 11 : 15); mk[p.id].openPopup(); $('#bigMap').scrollIntoView({ block: 'center', behavior: 'smooth' }); }; });
     $('#mS').onsubmit = async (e) => {
       e.preventDefault(); const q = $('#mq').value.trim(); if (!q) return;
       $('#mRes').innerHTML = '<p class="small mute">Buscando…</p>';
       try {
-        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&accept-language=es&q=${encodeURIComponent(q)}`).then((x) => x.json());
-        $('#mRes').innerHTML = r.length ? r.map((x, i) => `<button type="button" class="item" style="width:100%;text-align:left;font:inherit;color:inherit" data-r="${i}"><div class="tx"><b>${esc(x.name || x.display_name.split(',')[0])}</b><div class="small mute">${esc(x.display_name)}</div></div></button>`).join('') : '<p class="small mute">No he encontrado ese sitio.</p>';
-        $('#mRes').querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { const x = r[Number(b.dataset.r)]; placeForm({ name: (x.name || x.display_name.split(',')[0]).slice(0, 80), lat: Number(x.lat), lng: Number(x.lon) }); }; });
+        const r = await fetch(`https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=6&accept-language=es&q=${encodeURIComponent(q)}`).then((x) => x.json());
+        const kindR = (x) => (CITY_TYPES.includes(x.addresstype) || x.type === 'administrative' ? 'city' : 'spot');
+        $('#mRes').innerHTML = r.length ? r.map((x, i) => `<button type="button" class="item" style="width:100%;text-align:left;font:inherit;color:inherit" data-r="${i}"><div class="tx"><b><i class="dot${kindR(x) === 'spot' ? ' spot' : ''}"></i>${esc(x.name || x.display_name.split(',')[0])}</b><div class="small mute">${esc(x.display_name)}</div></div></button>`).join('') : '<p class="small mute">No he encontrado ese sitio.</p>';
+        $('#mRes').querySelectorAll('[data-r]').forEach((b) => { b.onclick = () => { const x = r[Number(b.dataset.r)]; placeForm({ name: (x.name || x.display_name.split(',')[0]).slice(0, 80), lat: Number(x.lat), lng: Number(x.lon), kind: kindR(x) }); }; });
       } catch { $('#mRes').innerHTML = '<p class="small mute">No se ha podido buscar ahora mismo.</p>'; }
     };
     $('#mGeo').onclick = () => {
       if (!navigator.geolocation) return toast('Este dispositivo no da la ubicación');
-      navigator.geolocation.getCurrentPosition((pos) => placeForm({ lat: pos.coords.latitude, lng: pos.coords.longitude }), () => toast('No se ha podido saber dónde estás'), { enableHighAccuracy: true, timeout: 10000 });
+      navigator.geolocation.getCurrentPosition((pos) => placeForm({ lat: pos.coords.latitude, lng: pos.coords.longitude, guess: true }), () => toast('No se ha podido saber dónde estás'), { enableHighAccuracy: true, timeout: 10000 });
     };
   });
 }
 function placeForm(p) {
   const x = p.id ? p : null;
-  openModal(`<form id="fP"><h2>${x ? 'Editar sitio' : 'Nuevo sitio'}</h2>
-    <label class="f" for="pN">Nombre</label><input class="f" id="pN" maxlength="80" required value="${esc(p.name || '')}" placeholder="Buscando el nombre…">
-    <label class="f" for="pD">¿Cuándo fuisteis? (opcional)</label><input class="f" id="pD" type="date" value="${esc(p.day || dayStr(today()))}">
-    <label class="f" for="pNo">Nota (opcional)</label><input class="f" id="pNo" maxlength="300" value="${esc(p.note || '')}" placeholder="Donde nos dimos el primer beso…">
-    <p class="small mute" style="margin:8px 0 0">${p.lat.toFixed(4)}, ${p.lng.toFixed(4)}</p>
+  let kind = x ? kindOf(x) : (p.kind || 'city'), touched = !!p.name, sugg = null;
+  openModal(`<form id="fP"><h2>${x ? 'Editar' : 'Marcar en el mapa'}</h2>
+    ${optsHtml('pK', [['city', 'Ciudad'], ['spot', 'Sitio concreto']], kind)}
+    <label class="f" for="pN">Nombre</label><input class="f" id="pN" maxlength="80" required value="${esc(p.name || '')}" placeholder="${p.guess ? 'Buscando el nombre…' : 'Ponle nombre'}">
+    <label class="f" for="pD">¿Cuándo fuisteis? (opcional)</label><input class="f" id="pD" type="date" value="${esc(x ? (p.day || '') : dayStr(today()))}">
+    <label class="f" for="pNo">Nota (opcional)</label><input class="f" id="pNo" maxlength="300" value="${esc(p.note || '')}" placeholder="Primer viaje juntos, donde nos dimos el primer beso…">
     <div class="foot">${x ? '<button type="button" class="danger" data-del>Borrar</button>' : ''}<button type="button" class="btn2" id="pBack">Volver al mapa</button><button class="btn">Guardar</button></div></form>`, (m) => {
+    bindOpts(m);
+    const fill = () => { const i = $('#pN'); if (!i || touched || !sugg) return; i.value = (kind === 'city' ? sugg.city : sugg.spot) || sugg.city || sugg.spot || ''; };
+    $('#pK').addEventListener('click', () => { kind = optsVal('pK'); fill(); });
+    $('#pN').addEventListener('input', () => { touched = true; });
     $('#pBack').onclick = () => openMap(x?.id);
-    if (!p.name) fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=16&accept-language=es&lat=${p.lat}&lon=${p.lng}`).then((r) => r.json()).then((j) => { const i = $('#pN'); if (i && !i.value) i.value = String(j.name || j.address?.road || j.address?.village || j.address?.town || j.address?.city || '').slice(0, 80); if (i) i.placeholder = 'Ponle nombre'; }).catch(() => { const i = $('#pN'); if (i) i.placeholder = 'Ponle nombre'; });
-    dangerBtn(async () => { await api.remove('places', { id: x.id }); S.places = S.places.filter((y) => y.id !== x.id); render(); toast('Sitio borrado'); openMap(); })(m);
+    if (p.guess) {
+      const rev = (z) => fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&zoom=${z}&accept-language=es&lat=${p.lat}&lon=${p.lng}`).then((r) => r.json());
+      Promise.all([rev(10), rev(17)]).then(([c, sp]) => {
+        sugg = { city: cityName(c).slice(0, 80), spot: String(sp.name || sp.address?.road || '').slice(0, 80), clat: Number(c.lat), clng: Number(c.lon) };
+        fill(); const i = $('#pN'); if (i) i.placeholder = 'Ponle nombre';
+      }).catch(() => { const i = $('#pN'); if (i) i.placeholder = 'Ponle nombre'; });
+    }
+    dangerBtn(async () => { await api.remove('places', { id: x.id }); S.places = S.places.filter((y) => y.id !== x.id); render(); toast('Borrado del mapa'); openMap(); })(m);
     $('#fP').onsubmit = async (e) => {
-      e.preventDefault(); const o = { name: $('#pN').value.trim().slice(0, 80), day: $('#pD').value || null, note: $('#pNo').value.trim().slice(0, 300) || null, lat: p.lat, lng: p.lng };
+      e.preventDefault();
+      const o = { name: $('#pN').value.trim().slice(0, 80), kind, day: $('#pD').value || null, note: $('#pNo').value.trim().slice(0, 300) || null, lat: p.lat, lng: p.lng };
+      // Una ciudad marcada tocando el mapa se coloca en su centro
+      if (!x && p.guess && kind === 'city' && sugg && isFinite(sugg.clat) && isFinite(sugg.clng)) { o.lat = sugg.clat; o.lng = sugg.clng; }
       if (!o.name) return;
       try { let id = x?.id; if (x) { await api.update('places', { id: x.id }, o); Object.assign(x, o); } else { const row = await api.insert('places', o); S.places.push(row); id = row.id; } render(); openMap(id); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
     };

@@ -84,7 +84,7 @@ async function supabaseApi() {
 
 /* ---------------- Modo de prueba ---------------- */
 function demoApi() {
-  const KEY = 'duo.demo.v2', ME = 'duo.demo.me';
+  const KEY = 'duo.demo.v3', ME = 'duo.demo.me';
   const ls = { get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } } };
   let db = ls.get(KEY, null);
@@ -254,13 +254,14 @@ function seed() {
       { user_id: 'g', day: day(now - (k + 1) * D), mood: ['genial', 'bien', 'normal', 'cansado', 'bien'][i % 5], at: iso(now - (k + 1) * D) },
       { user_id: 'e', day: day(now - k * D), mood: ['bien', 'regular', 'genial', 'cansado', 'mal', 'bien'][i % 6], note: k === 0 ? 'Mucho trabajo hoy' : null, at: iso(now - k * D) }]),
     countdowns: [
+      { id: 'cd0', title: 'Nuestro mesversario', date: '2026-02-01', yearly: false, monthly: true, icon: '💗', created_at: iso(now) },
       { id: 'cd1', title: 'Nuestro aniversario', date: '2026-02-01', yearly: true, icon: '💞', created_at: iso(now) },
       { id: 'cd2', title: 'Cumple de Eвa', date: '2026-04-14', yearly: true, icon: '🎂', created_at: iso(now) },
       { id: 'cd3', title: 'Viaje a Lisboa', date: day(now + 40 * D), yearly: false, icon: '✈️', created_at: iso(now) }],
     places: [
-      { id: 'pl1', name: 'Catedral de Burgos', lat: 42.3405, lng: -3.7046, day: '2026-02-01', note: 'Primer paseo', created_at: iso(now) },
-      { id: 'pl2', name: 'Playa de la Concha', lat: 43.3183, lng: -1.9856, day: '2026-07-20', note: '', created_at: iso(now) },
-      { id: 'pl3', name: 'Madrid', lat: 40.4168, lng: -3.7038, day: '2026-05-10', note: '', created_at: iso(now) }],
+      { id: 'pl1', name: 'Catedral de Burgos', kind: 'spot', lat: 42.3405, lng: -3.7046, day: '2026-02-01', note: 'Primer paseo', created_at: iso(now) }, { id: 'pl0', name: 'Burgos', kind: 'city', lat: 42.3439, lng: -3.6969, day: '2026-02-01', note: '', created_at: iso(now) },
+      { id: 'pl2', name: 'San Sebastián', kind: 'city', lat: 43.3183, lng: -1.9856, day: '2026-07-20', note: '', created_at: iso(now) },
+      { id: 'pl3', name: 'Madrid', kind: 'city', lat: 40.4168, lng: -3.7038, day: '2026-05-10', note: '', created_at: iso(now) }],
     moments: [
       { id: 'mo1', title: 'Empezamos a salir', day: '2026-02-01', note: '', photo_path: null, created_at: iso(now) },
       { id: 'mo2', title: 'Primer viaje juntos', day: '2026-07-20', note: 'San Sebastián', photo_path: null, place_id: 'pl2', created_at: iso(now) },
