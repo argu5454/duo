@@ -2,7 +2,7 @@
 import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 
-const VERSION = '2026.12.03-2';
+const VERSION = '2026.12.03-3';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -497,18 +497,24 @@ function videoShortcutBox() {
   if (ui.token === undefined) shortcutBox();
   const t = ui.token;
   if (!t) return `<p class="small mute" style="margin:4px 0 10px">Con un atajo, en TikTok pulsas Compartir y lo mandas a Pétalo sin copiar nada. Se prepara una vez.</p><button class="btn2" data-act="newToken">Empezar</button>`;
-  const link = `${SAVE_FN}?t=${t.token}&url=`;
-  return `<label class="f-l" for="svUrl">Tu enlace personal (no lo compartas)</label>
-    <div class="row" style="flex-wrap:nowrap"><input class="f" id="svUrl" readonly value="${esc(link)}" style="font-size:12px"><button class="btn2" data-act="copySave">Copiar</button></div>
+  return `<p class="small mute" style="margin:4px 0 8px">Al compartir desde TikTok te sale la lista de tus carpetas y lo guarda directamente en la que elijas. Solo se guarda el enlace y la carátula; no se descarga nada al móvil.</p>
+    <label class="f-l" for="svList">Enlace 1 · lista de carpetas</label>
+    <div class="row" style="flex-wrap:nowrap"><input class="f" id="svList" readonly value="${esc(`${SAVE_FN}?t=${t.token}&list=1`)}" style="font-size:12px"><button class="btn2" data-act="copyField" data-v="svList">Copiar</button></div>
+    <label class="f-l" for="svUrl">Enlace 2 · guardar</label>
+    <div class="row" style="flex-wrap:nowrap"><input class="f" id="svUrl" readonly value="${esc(SAVE_FN)}" style="font-size:12px"><button class="btn2" data-act="copyField" data-v="svUrl">Copiar</button></div>
+    <label class="f-l" for="svTok">Tu código (no lo compartas)</label>
+    <div class="row" style="flex-wrap:nowrap"><input class="f" id="svTok" readonly value="${esc(t.token)}" style="font-size:12px"><button class="btn2" data-act="copyField" data-v="svTok">Copiar</button></div>
     <ol class="small steps" style="margin:12px 0 0;padding-left:20px;line-height:1.55">
-      <li>Copia el enlace de arriba.</li>
       <li>Abre <b>Atajos</b> › <b>+</b> (atajo nuevo) y llámalo <b>Guardar en Pétalo</b>.</li>
-      <li>Pulsa la <b>ⓘ</b> de abajo y activa <b>Mostrar en la hoja de compartir</b>.</li>
-      <li>Arriba, donde pone «Recibir … de la hoja de compartir», deja <b>URL</b> y <b>Texto</b>.</li>
-      <li>Añade <b>Obtener contenido de la URL</b>: pega el enlace y, justo al final (después de <b>url=</b>), mete la variable <b>Entrada del atajo</b>.</li>
-      <li>Añade <b>Mostrar notificación</b> con <b>Contenido de la URL</b> para ver que se ha guardado.</li>
-      <li>En TikTok: <b>Compartir</b> › <b>Más</b> (o «…») › <b>Guardar en Pétalo</b>. Llega a «📥 Por ordenar» en Vídeos.</li>
-    </ol>`;
+      <li>Pulsa la <b>ⓘ</b> y activa <b>Mostrar en la hoja de compartir</b>. Arriba, que reciba <b>URL</b> y <b>Texto</b>.</li>
+      <li>Añade <b>Obtener contenido de la URL</b> y pega el <b>enlace 1</b>.</li>
+      <li>Añade <b>Dividir texto</b> (el contenido de la URL) por <b>Saltos de línea</b>.</li>
+      <li>Añade <b>Elegir de la lista</b> (el texto dividido).</li>
+      <li>Añade otro <b>Obtener contenido de la URL</b>: pega el <b>enlace 2</b>, pon el método en <b>POST</b>, cuerpo <b>JSON</b> y añade tres campos de texto: <b>t</b> = tu código · <b>f</b> = variable <b>Elemento elegido</b> · <b>url</b> = variable <b>Entrada del atajo</b>.</li>
+      <li>Añade <b>Mostrar notificación</b> con el <b>Contenido de la URL</b> (te dirá en qué carpeta se ha guardado).</li>
+      <li>En TikTok: <b>Compartir</b> › <b>Más</b> › <b>Guardar en Pétalo</b> › eliges la carpeta. Listo.</li>
+    </ol>
+    <p class="small mute" style="margin:8px 0 0">Si creas o cambias de nombre una carpeta, aparece sola en la lista; no hay que tocar el atajo.</p>`;
 }
 function targetForm(t) {
   const isNew = !t; t = t || { id: rnd(), metric: 'sleep', op: '>=', value: 7, period: 'dia' };
@@ -735,6 +741,7 @@ const ACTIONS = {
     if (ui.token && !confirm('Si creas un código nuevo, el atajo que ya tengas dejará de funcionar hasta que pongas el nuevo. ¿Seguir?')) return;
     try { ui.token = { token: await api.rpc('journal_new_token', {}), last_used: null }; render(); } catch (err) { toast('No se ha podido crear: ' + err.message); }
   },
+  copyField: async (el) => { const i = $('#' + el.dataset.v); try { await navigator.clipboard.writeText(i.value); toast('Copiado'); } catch { i.select(); document.execCommand('copy'); toast('Copiado'); } },
   copySave: async () => { const i = $('#svUrl'); try { await navigator.clipboard.writeText(i.value); toast('Enlace copiado'); } catch { i.select(); document.execCommand('copy'); toast('Enlace copiado'); } },
   copyUrl: async () => { try { await navigator.clipboard.writeText(importUrl()); toast('Enlace copiado'); } catch { const i = $('#impUrl'); if (i) { i.select(); document.execCommand('copy'); toast('Enlace copiado'); } } },
   emo: (el) => { const ds = curDs(), l = new Set(dataOf(me.id, ds, 'emotions').list || []); if (l.has(el.dataset.v)) l.delete(el.dataset.v); else l.add(el.dataset.v); saveEntry('emotions', ds, { list: [...l] }); el.setAttribute('aria-pressed', String(l.has(el.dataset.v))); },
