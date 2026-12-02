@@ -47,10 +47,10 @@ const fmtDate = (s: string) => { const [, m, d] = s.slice(0, 10).split("-").map(
 
 /* ---------- envío ---------- */
 type Msg = { to: string[]; title: string; body: string; tag: string; url?: string };
-async function send(msgs: Msg[]) {
+async function send(msgs: Msg[], table = "push_subscriptions") {
   if (!msgs.length) return { sent: 0 };
   const users = [...new Set(msgs.flatMap((m) => m.to))];
-  const { data: subs } = await sb.from("push_subscriptions").select("*").in("user_id", users);
+  const { data: subs } = await sb.from(table).select("*").in("user_id", users);
   let sent = 0;
   for (const m of msgs) {
     for (const s of (subs || []).filter((x) => m.to.includes(x.user_id))) {
@@ -63,7 +63,7 @@ async function send(msgs: Msg[]) {
         sent++;
       } catch (e) {
         const code = (e as { statusCode?: number }).statusCode;
-        if (code === 404 || code === 410) await sb.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
+        if (code === 404 || code === 410) await sb.from(table).delete().eq("endpoint", s.endpoint);
         else console.error("push error", code, String(e));
       }
     }
@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
     const ms = members || [];
     const name = (id: string) => ms.find((m) => m.id === id)?.name || "Tu pareja";
     const others = (id: string) => ms.filter((m) => m.id !== id).map((m) => m.id);
-    const msgs: Msg[] = [];
+    const msgs: Msg[] = [], jmsgs: Msg[] = [];
     const rec = body.record || {};
 
     if (body.type === "test") {
@@ -143,6 +143,12 @@ Deno.serve(async (req) => {
             body: h === 21 ? (st ? `Te falta la foto de hoy. Lleváis ${st} días de racha` : "Te falta la foto de hoy")
                            : `Tienes hasta las 4:00 para subir la foto y no perder la racha de ${st} días` });
         }
+      }
+      // Pétalo: recordatorio para escribir el diario, solo si ese día aún no se ha escrito nada
+      const { data: jset } = await sb.from("journal_settings").select("user_id").eq("reminder_hour", h);
+      for (const j of jset || []) {
+        const { count } = await sb.from("journal_entries").select("kind", { count: "exact", head: true }).eq("user_id", j.user_id).eq("day", ts);
+        if (!count) jmsgs.push({ to: [j.user_id], title: "Pétalo", body: "🌸 ¿Qué tal ha ido el día? Escribe un poquito en tu diario", tag: "petalo-rem", url: "https://argu5454.github.io/duo/diario/" });
       }
       // Cartas que ya se pueden abrir
       const { data: ready } = await sb.from("letters").select("*").eq("unlock_kind", "date").eq("ready_notified", false).is("opened_at", null).lte("unlock_at", new Date().toISOString());
@@ -220,6 +226,7 @@ Deno.serve(async (req) => {
       }
     }
     const res = await send(msgs);
+    if (jmsgs.length) await send(jmsgs, "journal_push");
     return new Response(JSON.stringify({ ok: true, type: body.type, messages: msgs.length, ...res }), { headers: { "Content-Type": "application/json" } });
   } catch (e) {
     console.error(e);

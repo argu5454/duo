@@ -254,3 +254,6 @@ alter publication supabase_realtime add table
 -- Resumen mensual en PDF generado en el dispositivo (js/resumen.js, jsPDF + Nunito con cirílico).
 -- deliver_note_on_open: public.deliver_note_today() entrega la nota del día al abrir la app (si no ha llegado ya);
 -- el aviso «nota nueva» solo se manda cuando la deja la otra persona o el reloj de las 9:00.
+-- journal_app (Pétalo, /duo/diario/): journal_settings (qué se comparte, recordatorio, ubicación), journal_entries
+-- (un registro por apartado y día con su marca «shared»), habits + habit_checks, journal_photos (photos/journal/<uid>/…),
+-- journal_push (avisos propios de Pétalo). RPC journal_set_share. El reloj horario manda el recordatorio de escribir.
