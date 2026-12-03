@@ -30,10 +30,13 @@ export function fmtCmp(key, v) {
 }
 
 // entries: filas de journal_entries · ids: [uid1, uid2] · from/to: números de día · allowed(kind, uid) · moods (opcional)
-export function compareRange({ entries, ids, from, to, allowed = () => true, moods = null }) {
+export const CMP_ALL = [['mood', '😄', 'Días de buen ánimo'], ...CMP.map((c) => [c[0], c[3], c[2]])];
+
+export function compareRange({ entries, ids, from, to, allowed = () => true, moods = null, skip = [] }) {
   const inR = (ds) => { const x = strDn(ds); return x >= from && x <= to; };
   const rows = [];
   for (const [key, kind, label, emoji, unit, agg, better, get] of CMP) {
+    if (skip.includes(key)) continue;
     const vals = [], ns = [];
     for (const uid of ids) {
       if (!allowed(kind, uid)) { vals.push(null); ns.push(0); continue; }
@@ -48,7 +51,7 @@ export function compareRange({ entries, ids, from, to, allowed = () => true, moo
     if (both && rv[0] !== rv[1]) win = better === 'hi' ? (rv[0] > rv[1] ? 0 : 1) : (rv[0] < rv[1] ? 0 : 1);
     rows.push({ key, kind, label, emoji, unit, agg, better, vals, ns, both, win });
   }
-  if (moods) {
+  if (moods && !skip.includes('mood')) {
     const good = ids.map((uid) => {
       const byDay = {}; for (const m of moods) if (m.user_id === uid && inR(m.day)) (byDay[m.day] = byDay[m.day] || []).push(m.mood);
       const days = Object.values(byDay); if (!days.length) return null;

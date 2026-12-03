@@ -129,7 +129,8 @@ export async function buildMonthPdf(C, year, month, onStep = () => {}) {
   if (C.journal && people.length === 2) {
     const sh = (uid) => (C.journal.settings.find((x) => x.user_id === uid) || {}).share || {};
     const allowed = (kind) => !!(sh(ids[0])[kind] && sh(ids[1])[kind]);
-    const rows = compareRange({ entries: C.journal.entries, ids, from: start, to: end, allowed, moods: S.moods }).filter((r) => r.both);
+    const skip = [...new Set(ids.flatMap((uid) => { const o = (C.journal.settings.find((x) => x.user_id === uid) || {}).cmp_off; return Array.isArray(o) ? o : []; }))];
+    const rows = compareRange({ entries: C.journal.entries, ids, from: start, to: end, allowed, moods: S.moods, skip }).filter((r) => r.both);
     section('Pétalo: cara a cara', 'solo lo que compartís los dos');
     if (rows.length) {
       const wins = [0, 0]; for (const r of rows) if (r.win != null) wins[r.win]++;
