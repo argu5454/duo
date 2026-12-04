@@ -1,6 +1,6 @@
 import { APP_NAME, APP_VERSION, VAPID_PUBLIC_KEY } from './config.js';
 import { createApi, TABLES } from './api.js';
-import { initJuegos, vJuegos, GAME_ACTIONS as GA, myTurns } from './juegos.js';
+import { initJuegos, vJuegos, GAME_ACTIONS as GA, myTurns, memoManager } from './juegos.js';
 
 /* ================= utilidades ================= */
 const $ = (s) => document.querySelector(s);
@@ -1793,6 +1793,9 @@ function openSettings() {
     <div class="row"><label class="btn2" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;cursor:pointer">Elegir imagen<input type="file" accept="image/*" id="bgFile" hidden></label>
       ${LS.get('duo.bg', null) ? '<button type="button" class="btn2" data-act="bgOff">Quitar fondo</button>' : ''}</div>
     ${LS.get('duo.bg', null) ? `<label class="f" for="bgOp">Intensidad del fondo</label><input id="bgOp" type="range" min="0.1" max="0.9" step="0.05" value="${LS.get('duo.bgop', 0.35)}" style="width:100%">` : ''}
+    <h2 style="font-size:18px;margin-top:18px">🧠 Fotos de la Memoria</h2>
+    <p class="small mute" style="margin:4px 0 8px">Las fotos con las que se juega a la Memoria en Juegos. Las que pongas le salen también a ${esc(partner ? partner.name : 'tu pareja')}.</p>
+    <button type="button" class="btn2" id="memoSet">Elegir fotos (${S.memo_cards.length})</button>
     <h2 style="font-size:18px;margin-top:18px">🌸 Pétalo, tu diario</h2>
     <p class="small mute" style="margin:4px 0 8px">Cambia entre Dúo y Pétalo con el botón «💞 Dúo · 🌸 Pétalo» de arriba. Se abre aquí mismo, con tu misma cuenta.</p>
     <h2 style="font-size:18px;margin-top:18px">Spotify</h2>
@@ -1811,6 +1814,7 @@ function openSettings() {
     <p class="small mute" style="margin:14px 0 0">Versión ${esc(APP_VERSION)}</p>
     <div class="foot"><button type="button" class="danger" id="sOut">Cerrar sesión</button><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
   (m) => {
+    $('#memoSet').onclick = () => memoManager();
     const pickSw = (id, set) => { $(`#${id}`).onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; set(b.dataset.c); for (const x of $(`#${id}`).children) x.setAttribute('aria-pressed', String(x === b)); }; };
     pickSw('sC', (c) => { col = c; }); pickSw('sB', (c) => { both = c; });
     const ac = $('#accCustom'); if (ac) ac.oninput = () => { LS.set('duo.accent', ac.value); applyLook(); };

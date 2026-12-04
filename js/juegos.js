@@ -4,7 +4,7 @@ export function initJuegos(ctx) { C = ctx; }
 
 export const KINDS = { ttt: ['Tres en raya', '⭕', 'El clásico: tres en línea'], c4: ['4 en raya', '🔴', 'Deja caer fichas y haz cuatro en línea'], dots: ['Puntos y cajas', '🟦', 'Cierra cuadrados; si cierras uno, repites'] };
 export const MINIS = {
-  memoria: ['Memoria', '🧠', 'Encuentra todas las parejas lo más rápido posible', 's', 'lo'],
+  memoria: ['Memoria', '🧠', 'Encuentra las parejas de vuestras fotos lo más rápido posible', 's', 'lo'],
   reflejos: ['Reflejos', '⚡', 'Toca en cuanto se ponga verde (media de 5 intentos)', 'ms', 'lo'],
   corazones: ['Atrapa corazones', '💗', 'Toca todos los corazones que puedas en 20 segundos', 'corazones', 'hi'],
 };
@@ -138,7 +138,7 @@ export const GAME_ACTIONS = {
     if (!confirm('¿Borrar esta partida?')) return;
     try { await C.api.remove('games', { id }); C.S.games = C.S.games.filter((g) => g.id !== id); C.ui.game = null; C.render(); } catch (err) { C.toast(err.message); }
   },
-  gMini: (k) => (k === 'memoria' ? memoChoice() : openMini(k)),
+  gMini: (k) => openMini(k, 'foto'),
 };
 
 /* ---------------- minijuegos ---------------- */
@@ -160,27 +160,14 @@ let timers = [];
 const clearT = () => { timers.forEach((t) => clearTimeout(t) || clearInterval(t)); timers = []; };
 /* --- cartas propias de Memoria --- */
 const memoPhotos = () => C.S.memo_cards.filter((m) => C.urls[m.path]);
-function memoChoice() {
-  const n = C.S.memo_cards.length;
-  C.openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">🧠 Memoria</h2><button class="btn2 sq" data-close aria-label="Cerrar">×</button></div>
-    <p class="small mute b" style="margin:8px 0 12px">¿Con qué cartas jugáis?</p>
-    <div class="gkinds"><button class="gkind" id="mcE"><span class="ic">🍓</span><b>Con emojis</b><small>Las de siempre</small></button>
-    <button class="gkind" id="mcP"><span class="ic">📸</span><b>Con nuestras fotos</b><small>${n ? `${n} ${n === 1 ? 'foto' : 'fotos'}${n < 8 ? ` · faltan ${8 - n} (se rellenan con emojis)` : ''}` : 'Aún no hay ninguna'}</small></button></div>
-    <button class="btn2 btn-wide" id="mcM" style="margin-top:12px">🖼️ Nuestras cartas (añadir o quitar fotos)</button>`, () => {
-    document.getElementById('mcE').onclick = () => openMini('memoria', 'emoji');
-    document.getElementById('mcP').onclick = () => (n ? openMini('memoria', 'foto') : memoManager());
-    document.getElementById('mcM').onclick = () => memoManager();
-  });
-}
-function memoManager() {
+export function memoManager() {
   const list = C.S.memo_cards.slice().sort((a, b) => (a.created_at || '').localeCompare(b.created_at || ''));
-  C.openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">🖼️ Nuestras cartas</h2><button class="btn2 sq" id="mmBack" aria-label="Volver">‹</button></div>
+  C.openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">🧠 Fotos de la Memoria</h2><button class="btn2 sq" data-close aria-label="Cerrar">×</button></div>
     <p class="small mute b" style="margin:8px 0 10px">Las fotos que pongáis aquí salen en la Memoria de los dos. Se usan 8 por partida (si hay más, se eligen al azar).</p>
     <label class="btn btn-wide" style="display:flex;align-items:center;justify-content:center;cursor:pointer;min-height:48px;border-radius:999px">＋ Añadir fotos de la galería<input type="file" accept="image/*" multiple id="mmIn" hidden></label>
     <p class="small b" id="mmSt" style="margin:8px 0;min-height:18px"></p>
     <div class="memogrid">${list.map((m) => `<div class="mmc">${C.urls[m.path] ? `<img src="${esc(C.urls[m.path])}" alt="">` : ''}<button data-mdel="${esc(m.id)}" aria-label="Quitar">×</button><small>${esc(who(m.added_by))}</small></div>`).join('') || '<p class="small mute">Aún no hay ninguna.</p>'}</div>
-    ${list.length ? `<button class="btn2 btn-wide" id="mmPlay" style="margin-top:12px">Jugar con estas fotos</button>` : ''}`, (m) => {
-    document.getElementById('mmBack').onclick = () => memoChoice();
+    ${list.length ? `<button class="btn2 btn-wide" id="mmPlay" style="margin-top:12px">Jugar</button>` : ''}`, (m) => {
     const play = document.getElementById('mmPlay'); if (play) play.onclick = () => openMini('memoria', 'foto');
     m.querySelectorAll('[data-mdel]').forEach((b) => { b.onclick = async () => {
       if (!confirm('¿Quitar esta foto de las cartas?')) return;
@@ -213,7 +200,8 @@ function memoria(box, mode) {
   const cards = [...E, ...E].sort(() => Math.random() - 0.5);
   const face = (e) => (e.startsWith('img:') ? `<img src="${esc(e.slice(4))}" alt="" draggable="false">` : e);
   let open = [], found = 0, t0 = 0, moves = 0, lock = false;
-  box.innerHTML = `<p class="small mute b" id="mInfo" style="margin:8px 0">Toca una carta para empezar</p><div class="memo">${cards.map((e, i) => `<button data-i="${i}" aria-label="Carta"><span class="${e.startsWith('img:') ? 'pic' : ''}">${face(e)}</span></button>`).join('')}</div>`;
+  const nPh = memoPhotos().length;
+  box.innerHTML = `${nPh < 8 ? `<p class="small b" style="margin:8px 0 0;color:var(--wineInk)">${nPh ? `Hay ${nPh} ${nPh === 1 ? 'foto' : 'fotos'}; el resto son emojis.` : 'Aún no hay fotos: de momento salen emojis.'} Añadid más en Ajustes › «Fotos de la Memoria».</p>` : ''}<p class="small mute b" id="mInfo" style="margin:8px 0">Toca una carta para empezar</p><div class="memo">${cards.map((e, i) => `<button data-i="${i}" aria-label="Carta"><span class="${e.startsWith('img:') ? 'pic' : ''}">${face(e)}</span></button>`).join('')}</div>`;
   const info = box.querySelector('#mInfo');
   box.querySelector('.memo').onclick = (ev) => {
     const b = ev.target.closest('button'); if (!b || lock || b.classList.contains('up')) return;
