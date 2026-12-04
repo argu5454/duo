@@ -415,3 +415,34 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 .mmc img{width:100%;height:100%;object-fit:cover}
 .mmc button{position:absolute;top:4px;right:4px;width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:16px;cursor:pointer}
 .mmc small{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.5);color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px}
+
+/* Clasificación */
+.rkscore{display:flex;align-items:center;justify-content:center;gap:18px;margin:6px 0 8px}
+.rkscore div{display:flex;flex-direction:column;align-items:center}
+.rkscore b{font-size:40px;line-height:1;color:var(--pc)}
+.rkscore span{font-size:13px;font-weight:900}
+.rkscore i{font-style:normal;color:var(--mute);font-weight:900}
+.rk{width:100%;border-collapse:collapse;font-size:14px}
+.rk th,.rk td{padding:7px 6px;border-top:1px solid var(--line);text-align:right;white-space:nowrap}
+.rk th:first-child{text-align:left;white-space:normal;font-weight:800}
+.rk th small{color:var(--mute);font-weight:700}
+.rk thead th{border-top:0;font-size:12px;color:var(--mute)}
+.rk td.lead{font-weight:900;color:var(--wine)}
+.rk td.lead::after{content:' 👑'}
+.top10{list-style:none;padding:0;margin:12px 0 0}
+.top10 li{display:grid;grid-template-columns:34px 1fr auto auto;gap:8px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.top10 .pos{font-weight:900;text-align:center}
+.top10 small{color:var(--mute);font-weight:700}
+.gkind .row .btn,.gkind .row .btn2{font-size:13px}
+/* Simón, cálculo, orden */
+.simon{display:grid;grid-template-columns:1fr 1fr;gap:10px;width:min(300px,80vw);margin:6px auto}
+.simon button{aspect-ratio:1;border:0;border-radius:24px;background:var(--sc);opacity:.45;cursor:pointer;min-height:0;transition:opacity .1s,transform .1s;touch-action:manipulation}
+.simon button.lit{opacity:1;transform:scale(1.04);box-shadow:0 0 0 4px #fff inset}
+.calc .q{font-size:38px;font-weight:900;text-align:center;margin:18px 0}
+.calc.bad{animation:miss .3s}
+.opts4{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.opts4 button{min-height:64px;font-size:24px;font-weight:900;border:0;border-radius:16px;background:var(--soft);cursor:pointer;font-family:inherit;color:inherit}
+.orden{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}
+.orden button{aspect-ratio:1;border:0;border-radius:12px;background:var(--soft);font-size:20px;font-weight:900;cursor:pointer;min-height:0;padding:0;font-family:inherit;color:inherit;touch-action:manipulation}
+.orden button.ok{background:color-mix(in srgb,#2e9d5b 25%,var(--soft));color:var(--mute)}
+.orden button.bad{animation:miss .3s}

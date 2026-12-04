@@ -1431,6 +1431,7 @@ document.addEventListener('change', async (e) => {
 const ACTIONS = {
   gNew: (id, v) => GA.gNew(v), gOpen: (id) => GA.gOpen(id), gBack: () => GA.gBack(), gMove: (id, v) => GA.gMove(id, v),
   gResign: (id) => GA.gResign(id), gDel: (id) => GA.gDel(id), gMini: (id, v) => GA.gMini(v),
+  gBotPick: (id, v) => GA.gBotPick(v), gBot: (id, v) => GA.gBot(v), gRank: (id, v) => GA.gRank(v),
   replyTo: (id) => { ui.replyTo = id; render(); const ta = $('#chatInput'); if (ta) ta.focus(); },
   replyCancel: () => { ui.replyTo = null; render(); },
   jumpMsg: (id) => { const el = document.getElementById('m-' + id); if (!el) return toast('Ese mensaje es de otro día'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); },
