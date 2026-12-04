@@ -139,6 +139,19 @@ Deno.serve(async (req) => {
     } else if (body.type === "letter_opened") {
       msgs.push({ to: [rec.from_id], title: "Carta abierta", tag: "letter-open-" + rec.id, url: APP_URL + "#hoy",
         body: `${name(rec.to_id)} acaba de abrir tu carta «${rec.title}»` });
+    } else if (body.type === "game" || body.type === "game_move") {
+      const G: Record<string, string> = { ttt: "tres en raya", c4: "4 en raya", dots: "puntos y cajas" };
+      const g = G[rec.kind] || "un juego";
+      if (body.type === "game") {
+        const to = [rec.p1, rec.p2].filter((x: string) => x !== rec.created_by);
+        msgs.push({ to, title: "🎮 Partida nueva", tag: "game-" + rec.id, url: APP_URL + "#juegos", body: `${name(rec.created_by)} te reta a ${g}${rec.turn === to[0] ? ". Empiezas tú" : ""}` });
+      } else if (rec.status === "done") {
+        const to = [rec.p1, rec.p2].filter((x: string) => x !== rec.last_by);
+        msgs.push({ to, title: "🎮 Fin de la partida", tag: "game-" + rec.id, url: APP_URL + "#juegos",
+          body: rec.winner ? (rec.winner === rec.last_by ? `${name(rec.last_by)} te ha ganado a ${g}. ¿Revancha?` : `¡Has ganado a ${g}!`) : `Empate a ${g}` });
+      } else if (rec.turn && rec.turn !== rec.last_by) {
+        msgs.push({ to: [rec.turn], title: "🎮 Te toca", tag: "game-" + rec.id, url: APP_URL + "#juegos", body: `${name(rec.last_by)} ha movido en ${g}. Te toca` });
+      }
     } else if (body.type === "note") {
       msgs.push({ to: [rec.to_id], title: "Una nota para ti", tag: "note", url: APP_URL + "#hoy", body: `${name(rec.from_id)} te ha dejado una nota. Ábrela 💌` });
     } else if (body.type === "tick") {

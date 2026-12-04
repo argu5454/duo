@@ -25,7 +25,7 @@ a{color:var(--wineInk)}
 .app{display:flex;min-height:100dvh}
 .side{display:none}
 main{flex:1;padding:calc(var(--safe-t) + 18px) 16px calc(var(--safe-b) + 100px);max-width:1100px;margin:0 auto;width:100%}
-.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(7,minmax(0,1fr));padding:6px 2px calc(var(--safe-b) + 6px)}
+.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--card);border-top:1px solid var(--line);display:grid;grid-template-columns:repeat(8,minmax(0,1fr));padding:6px 2px calc(var(--safe-b) + 6px)}
 .tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;text-decoration:none;color:var(--mute);font-size:11px;font-weight:800;padding:4px 0;min-height:48px;justify-content:center}
 .tabs a[aria-current=page]{color:var(--wineInk);font-weight:900}
 .tabs svg,.side svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -359,3 +359,50 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 .replybar button{flex:none;width:34px;height:34px;min-height:34px;border:0;border-radius:50%;background:transparent;font-size:16px;cursor:pointer;color:var(--mute)}
 @keyframes flashMsg{0%,100%{background:transparent}30%{background:color-mix(in srgb,var(--wine) 18%,transparent)}}
 .chrow.flash{animation:flashMsg 1.2s ease;border-radius:20px}
+
+/* Juegos */
+.gkinds{display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:10px}
+.gkind{display:flex;flex-direction:column;align-items:flex-start;gap:3px;text-align:left;font:inherit;color:inherit;background:var(--soft);border:0;border-radius:18px;padding:14px;cursor:pointer;min-height:0}
+.gkind .ic{font-size:30px;line-height:1;margin-bottom:4px}
+.gkind b{font-size:16px}
+.gkind small{font-size:12.5px;color:var(--mute)}
+.gkind small.b{color:var(--ink);margin-top:4px}
+.game{text-align:center}
+.gplayers{display:flex;align-items:center;justify-content:center;gap:10px}
+.gp{display:flex;flex-direction:column;align-items:center;padding:8px 14px;border-radius:14px;border:2px solid transparent;min-width:96px}
+.gp b{color:var(--pc)}
+.gp span{font-size:13px;font-weight:800;color:var(--mute)}
+.gp.on{border-color:var(--pc);background:color-mix(in srgb,var(--pc) 10%,transparent)}
+.vs{font-size:12px;font-weight:900;color:var(--mute)}
+.gstatus{font-weight:900;font-size:17px;margin:12px 0}
+.ttt{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;width:min(300px,82vw);margin:0 auto}
+.ttt button{aspect-ratio:1;border:0;border-radius:16px;background:var(--soft);font-size:52px;font-weight:900;line-height:1;cursor:pointer;min-height:0;padding:0}
+.ttt button:disabled{cursor:default;opacity:1}
+.ttt button.win{background:color-mix(in srgb,var(--wine) 20%,var(--soft))}
+.c4{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;width:min(360px,92vw);margin:0 auto;background:#3b5b9a;padding:6px;border-radius:16px}
+.c4 .col{display:grid;grid-template-rows:repeat(6,1fr);gap:4px;border:0;background:transparent;padding:0;cursor:pointer;min-height:0;border-radius:10px}
+.c4 .col:not(:disabled):hover{background:rgba(255,255,255,.12)}
+.c4 .col:disabled{cursor:default;opacity:1}
+.c4 i{display:block;aspect-ratio:1;border-radius:50%;background:#fff}
+.c4 i.win{box-shadow:0 0 0 3px #ffd54a inset}
+.c4 i.last{outline:2px solid #fff;outline-offset:-5px}
+.dots{width:min(340px,90vw);display:block;margin:0 auto;touch-action:manipulation}
+.dots .ed{cursor:pointer}
+.dots .ed:hover line+line{stroke:var(--wine);stroke-dasharray:none}
+.memo{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.memo button{aspect-ratio:1;border:0;border-radius:14px;background:var(--wine);cursor:pointer;font-size:34px;min-height:0;padding:0;transition:transform .2s}
+.memo button span{opacity:0;transition:opacity .15s}
+.memo button.up{background:var(--soft);transform:rotateY(180deg)}
+.memo button.up span{opacity:1;display:inline-block;transform:rotateY(180deg)}
+.memo button.ok{background:color-mix(in srgb,#2e9d5b 25%,var(--soft))}
+.react{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;width:100%;height:min(52vh,360px);margin-top:12px;border:0;border-radius:22px;background:var(--soft);font:inherit;color:var(--ink);cursor:pointer;touch-action:manipulation;user-select:none}
+.react b{font-size:30px}
+.react.wait{background:#c2413b;color:#fff}
+.react.go{background:#2e9d5b;color:#fff}
+.react.early{background:#e08a3c;color:#fff}
+.hearts{position:relative;height:min(52vh,360px);border-radius:22px;background:var(--soft);overflow:hidden;touch-action:manipulation}
+.hearts button{position:absolute;left:44%;top:40%;transform:translate(-50%,-50%);font-size:44px;border:0;background:none;cursor:pointer;min-height:0;padding:6px;transition:left .12s,top .12s}
+.hearts.miss{animation:miss .3s}
+@keyframes miss{50%{background:color-mix(in srgb,#c2413b 18%,var(--soft))}}
+.minig{display:block;width:100%}
+@media(max-width:440px){.tabs a{font-size:9.5px;letter-spacing:-.2px}.tabs a svg{width:21px;height:21px}}

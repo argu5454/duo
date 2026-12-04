@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 export const TABLES = ['members', 'settings', 'routines', 'routine_marks', 'todos', 'todo_marks', 'wishes',
   'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages', 'spotify_status', 'spotify_history',
-  'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes', 'recs'];
+  'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes', 'recs', 'games', 'game_scores'];
 
 const keyOf = (t, row) => t === 'wish_reservations' ? `${row.wish_id}|${row.by}`
   : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : row.id;

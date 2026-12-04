@@ -1,5 +1,6 @@
 import { APP_NAME, APP_VERSION, VAPID_PUBLIC_KEY } from './config.js';
 import { createApi, TABLES } from './api.js';
+import { initJuegos, vJuegos, GAME_ACTIONS as GA, myTurns } from './juegos.js';
 
 /* ================= utilidades ================= */
 const $ = (s) => document.querySelector(s);
@@ -25,14 +26,15 @@ const ICON = {
   recos: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M10 7h6M10 11h4"/>',
   pelis: '<rect x="3" y="5" width="18" height="12" rx="2"/><path d="M8 21h8M12 17v4M10 9l4 2-4 2z"/>',
   recuerdos: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-9 9"/>',
-  recuento: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3 16l18-7"/>'
+  recuento: '<path d="M6 5v14M10 5v14M14 5v14M18 5v14M3 16l18-7"/>',
+  juegos: '<rect x="2" y="7" width="20" height="11" rx="5"/><path d="M7 10.5v4M5 12.5h4"/><circle cx="15.5" cy="11.5" r=".8"/><circle cx="18" cy="13.5" r=".8"/>'
 };
 const svg = (p, extra = '') => `<svg viewBox="0 0 24 24" aria-hidden="true" ${extra}>${p}</svg>`;
 const CAMERA = '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>';
 const LOCK = '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>';
 const FLAME = '<path d="M12 3c1 4 6 6 6 11a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 3 3 5 1-2 1-6 1-9z"/>';
 const CHECK = '<path d="M5 12l4 4 10-10"/>';
-const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quiero', 'Quiero'], ['pelis', 'Pelis y series', 'Pelis'], ['recos', 'Recomendaciones', 'Recos'], ['recuento', 'Recuento'], ['recuerdos', 'Recuerdos']];
+const SECTIONS = [['hoy', 'Hoy'], ['planes', 'Planes'], ['quiero', 'Lo que quiero', 'Quiero'], ['pelis', 'Pelis y series', 'Pelis'], ['recos', 'Recomendaciones', 'Recos'], ['recuento', 'Recuento'], ['juegos', 'Juegos'], ['recuerdos', 'Recuerdos']];
 
 /* ================= estado ================= */
 let api, user;
@@ -61,6 +63,7 @@ async function enter() {
   try { await loadAll(); } catch (e) { return fatal('No llego a los datos: ' + e.message); }
   if (!member(user.id)) return renderJoin();
   me = member(user.id); partner = S.members.find((m) => m.id !== me.id) || null;
+  initJuegos({ S, api, ui, me: () => me, partner: () => partner, esc, toast, openModal, closeModal, render: () => { if (view === 'juegos') render(); else renderNav(); }, nameOf, colorOf });
   $('#gate').innerHTML = ''; $('#app').hidden = false;
   $('#brand').textContent = APP_NAME;
   window.addEventListener('hashchange', route);
@@ -184,7 +187,8 @@ function route() {
 }
 function renderNav() {
   const unread = unreadChat();
-  const b = (k) => (k === 'recuerdos' && unread ? `<span class="badge">${unread}</span>` : '');
+  const turns = myTurns();
+  const b = (k) => (k === 'recuerdos' && unread ? `<span class="badge">${unread}</span>` : k === 'juegos' && turns ? `<span class="badge">${turns}</span>` : '');
   $('#sideSw').innerHTML = appSw('d');
   $('#sideLinks').innerHTML = SECTIONS.map(([k, l]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${l}${b(k)}</a>`).join('');
   $('#tabs').innerHTML = SECTIONS.map(([k, l, s]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${s || l}${b(k)}</a>`).join('');
@@ -196,7 +200,7 @@ function render() {
   const late = lateRoutines();
   document.title = late.length ? `(${late.length}) ${APP_NAME}` : APP_NAME;
   if ('setAppBadge' in navigator) { (late.length ? navigator.setAppBadge(late.length) : navigator.clearAppBadge()).catch(() => {}); }
-  const v = { hoy: vHoy, planes: vPlanes, quiero: vQuiero, pelis: vPelis, recos: vRecos, recuento: vRecuento, recuerdos: vRecuerdos }[view];
+  const v = { hoy: vHoy, planes: vPlanes, quiero: vQuiero, pelis: vPelis, recos: vRecos, recuento: vRecuento, juegos: vJuegos, recuerdos: vRecuerdos }[view];
   // Conservar lo que se esté escribiendo en el chat
   const ci = $('#chatInput'), draft = ci ? ci.value : null, hadFocus = ci && document.activeElement === ci, list = $('#chatList');
   const atBottom = !list || list.scrollHeight - list.scrollTop - list.clientHeight < 60;
@@ -292,7 +296,7 @@ function vHoy() {
   const T = together();
   return `
   <div class="top"><div><h1>Hola, ${esc(me.name)}</h1><p>${['Domingo', 'Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado'][d.getDay()]} ${d.getDate()} de ${MES[d.getMonth()]}</p></div>
-    <div class="row"><span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span>${T ? `<button class="pill" data-act="juntos" title="Juntos desde el ${esc(fullDate(T.s0))}" aria-label="Juntos desde hace ${T.days} días">💞 ${T.days} días</button>` : ''}
+    <div class="row">${myTurns() ? `<a class="pill" href="#juegos" style="text-decoration:none;color:inherit;background:color-mix(in srgb,var(--wine) 14%,var(--card))">🎮 Te toca jugar</a>` : ''}<span class="pill" title="Días seguidos subiendo los dos la foto (con un comodín por semana)">${svg(FLAME)}${st} ${st === 1 ? 'día' : 'días'} de racha</span>${T ? `<button class="pill" data-act="juntos" title="Juntos desde el ${esc(fullDate(T.s0))}" aria-label="Juntos desde hace ${T.days} días">💞 ${T.days} días</button>` : ''}
     <button class="btn2 gear" data-act="settings" aria-label="Ajustes">${svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>')}Ajustes</button></div></div>
   ${installHint()}
   <div class="grid">
@@ -1425,6 +1429,8 @@ document.addEventListener('change', async (e) => {
   if (inp.dataset.upload === 'daily') { const f = inp.files[0]; inp.value = ''; await openFilterEditor(f); }
 });
 const ACTIONS = {
+  gNew: (id, v) => GA.gNew(v), gOpen: (id) => GA.gOpen(id), gBack: () => GA.gBack(), gMove: (id, v) => GA.gMove(id, v),
+  gResign: (id) => GA.gResign(id), gDel: (id) => GA.gDel(id), gMini: (id, v) => GA.gMini(v),
   replyTo: (id) => { ui.replyTo = id; render(); const ta = $('#chatInput'); if (ta) ta.focus(); },
   replyCancel: () => { ui.replyTo = null; render(); },
   jumpMsg: (id) => { const el = document.getElementById('m-' + id); if (!el) return toast('Ese mensaje es de otro día'); el.scrollIntoView({ behavior: 'smooth', block: 'center' }); el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); },
