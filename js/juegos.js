@@ -66,7 +66,7 @@ function moveDots(st, type, i, p) {
 
 /* ---------------- la máquina ---------------- */
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
-function botTtt(b, lvl) {
+function botTtt(b, lvl, slip = false) {
   const free = b.map((x, i) => (x ? -1 : i)).filter((i) => i >= 0);
   if (lvl === 0 && Math.random() < 0.75) return pick(free);
   const winAt = (p) => free.find((i) => { const t = b.slice(); t[i] = p; return LINES3.some((l) => l.every((k) => t[k] === p)); });
@@ -78,9 +78,13 @@ function botTtt(b, lvl) {
     for (let i = 0; i < 9; i++) if (!t[i]) { t[i] = p; const s = mm(t, 3 - p); t[i] = 0; best = p === 2 ? Math.max(best, s - 0.01) : Math.min(best, s + 0.01); }
     return best;
   };
-  let best = -99, mv = free[0];
-  for (const i of free) { const t = b.slice(); t[i] = 2; const s = mm(t, 1); if (s > best) { best = s; mv = i; } }
-  return mv;
+  const scored = free.map((i) => { const t = b.slice(); t[i] = 2; return [mm(t, 1), i]; }).sort((x, y) => y[0] - x[0]);
+  if (slip) { // un descuido: una jugada que pierde, pero sin dejar una victoria inmediata a la vista
+    const immediate = (i) => { const t = b.slice(); t[i] = 2; return t.some((x, k) => !x && (() => { const u = t.slice(); u[k] = 1; return LINES3.some((l) => l.every((q) => u[q] === 1)); })()); };
+    const subtle = scored.filter((x) => x[0] < 0 && !immediate(x[1])); if (subtle.length) return pick(subtle)[1];
+    const worse = scored.filter((x) => x[0] < scored[0][0]); if (worse.length) return worse[0][1];
+  }
+  return scored[0][1];
 }
 function c4Score(b) {
   let s = 0; const W = (cells) => { const a = cells.filter((x) => x === 2).length, h = cells.filter((x) => x === 1).length; if (a && h) return 0; if (a === 4) return 1e5; if (h === 4) return -1e5; return a === 3 ? 6 : a === 2 ? 2 : h === 3 ? -8 : h === 2 ? -2 : 0; };
@@ -91,11 +95,12 @@ function c4Score(b) {
   }
   return s;
 }
-function botC4(b, lvl) {
+function botC4(b, lvl, slip = false) {
   const cols = [3, 2, 4, 1, 5, 0, 6].filter((c) => c4Row(b, c) >= 0);
   const winning = (p) => cols.find((c) => { const r = c4Row(b, c), t = b.slice(); t[r * 7 + c] = p; return !!c4Line(t, r, c, p); });
   if (lvl === 0) { if (Math.random() < 0.5) { const w = winning(2); if (w != null) return w; } return pick(cols); }
-  const w = winning(2); if (w != null) return w; const bl = winning(1); if (bl != null) return bl;
+  const w = winning(2); if (w != null && !slip) return w; const bl = winning(1); if (bl != null && !slip) return bl;
+  if (slip) { const t = [3, 2, 4, 1, 5, 0, 6].filter((c) => c4Row(b, c) >= 0 && c !== bl); if (t.length) return pick(t.slice(0, 4)); }
   const depth = lvl === 1 ? 2 : 5;
   const search = (t, d, p, a, bb) => {
     const cs = [3, 2, 4, 1, 5, 0, 6].filter((c) => c4Row(t, c) >= 0);
@@ -108,7 +113,7 @@ function botC4(b, lvl) {
   for (const c of cols) { const t = b.slice(), r = c4Row(t, c); t[r * 7 + c] = 2; const s = search(t, depth - 1, 1, -Infinity, Infinity) + (lvl === 1 ? Math.random() * 4 : 0); if (s > best) { best = s; mv = c; } }
   return mv;
 }
-function botDots(st, lvl) {
+function botDots(st, lvl, slip = false) {
   const free = [...st.h.map((x, i) => (x ? null : ['h', i])), ...st.v.map((x, i) => (x ? null : ['v', i]))].filter(Boolean);
   const sides = (s, r, c) => boxEdges(r, c).filter(([t, i]) => s[t][i]).length;
   const boxesOf = (t, i) => { const out = []; for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) if (boxEdges(r, c).some(([tt, ii]) => tt === t && ii === i)) out.push([r, c]); return out; };
@@ -117,7 +122,7 @@ function botDots(st, lvl) {
   if (completes.length) return pick(completes);
   const safe = free.filter(([t, i]) => boxesOf(t, i).every(([r, c]) => sides(st, r, c) < 2));
   if (safe.length) return pick(safe);
-  if (lvl === 1) return pick(free);
+  if (lvl === 1 || slip) return pick(free);
   // Difícil: regala la cadena más corta posible
   const giveaway = (t, i) => {
     const s = { h: st.h.slice(), v: st.v.slice(), o: st.o.slice() }; s[t][i] = 2; let n = 0, guard = 0;
@@ -136,9 +141,17 @@ function botDots(st, lvl) {
 function botMove() {
   const g = local; if (!g || g.status !== 'playing' || g.turn !== BOT) return;
   let res;
-  if (g.kind === 'ttt') res = moveTtt(g.state, botTtt(g.state.b, g.level), 2);
-  else if (g.kind === 'c4') res = moveC4(g.state, botC4(g.state.b, g.level), 2);
-  else { const [t, i] = botDots(g.state, g.level); res = moveDots(g.state, t, i, 2); }
+  g.botN = (g.botN || 0) + 1;
+  // En difícil, más o menos 1 de cada 5-6 partidas la máquina tiene un descuido (una sola jugada).
+  let slip = false;
+  if (g.slip && !g.slipped) {
+    if (g.kind === 'dots') { const safeLeft = [...g.state.h, ...g.state.v].filter((x) => !x).length < 18; if (safeLeft && Math.random() < 0.5) slip = true; }
+    else if (g.botN >= g.slipAt) slip = true;
+    if (slip) g.slipped = true;
+  }
+  if (g.kind === 'ttt') res = moveTtt(g.state, botTtt(g.state.b, g.level, slip), 2);
+  else if (g.kind === 'c4') res = moveC4(g.state, botC4(g.state.b, g.level, slip), 2);
+  else { const [t, i] = botDots(g.state, g.level, slip); res = moveDots(g.state, t, i, 2); }
   apply(g, res, 2);
 }
 
@@ -160,7 +173,7 @@ async function play(g, res) {
   catch (err) { Object.assign(g, prev); C.render(); C.toast('No se ha podido mover: ' + err.message); }
 }
 function startLocal(kind, level) {
-  local = { id: 'local', local: true, kind, level, p1: me().id, p2: BOT, turn: me().id, state: newState(kind), status: 'playing', winner: null };
+  local = { id: 'local', local: true, kind, level, p1: me().id, p2: BOT, turn: me().id, state: newState(kind), status: 'playing', winner: null, slip: level === 2 && Math.random() < (kind === 'ttt' ? 0.22 : 0.3), slipAt: kind === 'ttt' ? 2 : 3 + Math.floor(Math.random() * 6) };
   if (Math.random() < 0.5) { local.turn = BOT; setTimeout(botMove, 600); }
   C.ui.game = 'local'; C.closeModal(); C.render(); window.scrollTo(0, 0);
 }
