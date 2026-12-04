@@ -765,9 +765,10 @@ function noteForm() {
     <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Dejar nota</button></div></form>
     <h3 style="margin:18px 0 4px;font-size:17px">Esperando · ${pend.length}</h3>
     <p class="small mute" style="margin:0 0 8px">Cada mañana a las 9 le sale una: primero la programada para ese día; si no hay, una al azar del bote.</p>
-    <div class="stack">${[...sched, ...pool].map((n) => `<div class="item"><div class="tx" style="flex:1;min-width:0">${esc(n.body)}<div class="small mute b">${n.show_on ? 'El ' + esc(sd(strDn(n.show_on))) : 'En el bote'}</div></div><button type="button" class="btn2 sq" data-ndel="${esc(n.id)}" aria-label="Borrar esta nota">×</button></div>`).join('') || '<p class="small mute">No hay ninguna esperando.</p>'}</div>`, (m) => {
+    <div class="stack">${[...sched, ...pool].map((n) => `<div class="item"><div class="tx" style="flex:1;min-width:0">${esc(n.body)}<div class="small mute b">${n.show_on ? 'El ' + esc(sd(strDn(n.show_on))) : 'En el bote'}</div></div><button type="button" class="btn2 sq" data-nedit="${esc(n.id)}" aria-label="Editar esta nota">✎</button><button type="button" class="btn2 sq" data-ndel="${esc(n.id)}" aria-label="Borrar esta nota">×</button></div>`).join('') || '<p class="small mute">No hay ninguna esperando.</p>'}</div>`, (m) => {
     bindOpts(m);
     $('#nW').addEventListener('click', () => { $('#nHelp').textContent = HELP[optsVal('nW')]; });
+    m.querySelectorAll('[data-nedit]').forEach((b) => { b.onclick = () => noteEdit(b.dataset.nedit, noteForm); });
     m.querySelectorAll('[data-ndel]').forEach((b) => { b.onclick = async () => { try { await api.remove('notes', { id: b.dataset.ndel }); S.notes = S.notes.filter((x) => x.id !== b.dataset.ndel); noteForm(); } catch (err) { toast('No se ha podido borrar: ' + err.message); } }; });
     $('#fN').onsubmit = async (e) => {
       e.preventDefault(); const body = $('#nB').value.trim().slice(0, 500); if (!body) return;
@@ -775,6 +776,20 @@ function noteForm() {
       if (w === 'tomorrow') o.show_on = dayStr(today() + 1);
       if (w === 'now') { o.show_on = ts; o.shown_on = ts; }
       try { S.notes.push(await api.insert('notes', o)); closeModal(); toast(w === 'now' ? 'Nota enviada' : w === 'pool' ? 'Nota guardada en el bote' : 'Le saltará mañana'); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
+    };
+  });
+}
+
+function noteEdit(id, back) {
+  const n = S.notes.find((x) => x.id === id); if (!n) return;
+  openModal(`<form id="fNe"><h2>Editar nota</h2><p class="small mute" style="margin:0 0 8px">${n.shown_on ? 'Ya le ha llegado, pero aún no la ha leído: verá la versión nueva.' : 'Aún no le ha llegado.'}</p>
+    <textarea class="f" id="nEb" rows="5" maxlength="500" required>${esc(n.body)}</textarea>
+    <div class="foot"><button type="button" class="btn2" id="nEc">Cancelar</button><button class="btn">Guardar</button></div></form>`, () => {
+    $('#nEc').onclick = () => (back ? back() : closeModal());
+    $('#fNe').onsubmit = async (e) => {
+      e.preventDefault(); const body = $('#nEb').value.trim().slice(0, 500); if (!body) return;
+      try { await api.rpc('note_edit', { p_id: n.id, p_body: body }); n.body = body; toast('Nota cambiada'); back ? back() : closeModal(); }
+      catch (err) { toast(/leído/.test(err.message) ? 'Ya la ha leído: no se puede cambiar' : 'No se ha podido guardar: ' + err.message); if (/leído/.test(err.message)) { n.seen_at = n.seen_at || new Date().toISOString(); } }
     };
   });
 }
@@ -916,13 +931,14 @@ function openBuzon(tab = 'cartas') {
     const ts = dayStr(today());
     const rec = S.notes.filter((n) => n.to_id === me.id && n.shown_on && n.shown_on <= ts).sort((a, b) => b.shown_on.localeCompare(a.shown_on));
     const sent = S.notes.filter((n) => n.from_id === me.id && n.shown_on).sort((a, b) => b.shown_on.localeCompare(a.shown_on));
-    const row = (n, sub) => `<div class="item"><div class="tx" style="flex:1;min-width:0">${esc(n.body)}<div class="small mute b">${esc(sub)}</div></div></div>`;
+    const row = (n, sub) => `<div class="item"><div class="tx" style="flex:1;min-width:0">${esc(n.body)}<div class="small mute b">${esc(sub)}</div></div>${n.from_id === me.id && !n.seen_at ? `<button type="button" class="btn2 sq" data-nedit="${esc(n.id)}" aria-label="Editar esta nota">✎</button>` : ''}</div>`;
     body = `<h3 class="bzh">Recibidas</h3><div class="stack">${rec.map((n) => row(n, `De ${nameOf(n.from_id)} · ${sd(strDn(n.shown_on))}`)).join('') || '<p class="small mute">Aquí se guardan las notas que te dejan.</p>'}</div>
       <h3 class="bzh">Entregadas</h3><div class="stack">${sent.map((n) => row(n, `${sd(strDn(n.shown_on))} · ${n.seen_at ? 'leída' : 'sin leer'}`)).join('') || '<p class="small mute">Ninguna todavía.</p>'}</div>
       <button class="btn2 btn-wide" style="margin-top:12px" data-act="noteNew">Ver las que esperan / dejar otra</button>`;
   } else body = `<div class="stack" style="margin-top:6px">${songsList(200)}</div>`;
   openModal(`<div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h2 style="margin:0">Buzón</h2><button class="btn2 sq" data-close aria-label="Cerrar">×</button></div><div style="margin-top:12px">${seg}</div>${body}`, (m) => {
     m.querySelectorAll('[data-bz]').forEach((b) => { b.onclick = () => openBuzon(b.dataset.bz); });
+    m.querySelectorAll('[data-nedit]').forEach((b) => { b.onclick = () => noteEdit(b.dataset.nedit, () => openBuzon('notas')); });
   });
 }
 

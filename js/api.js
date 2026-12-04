@@ -143,6 +143,7 @@ function demoApi() {
         const pick = sch.length ? sch : pool.length ? [pool[Math.floor(Math.random() * pool.length)]] : [];
         pick.forEach((x) => { x.shown_on = t; }); if (pick.length) save('notes'); return pick.length;
       }
+      if (name === 'note_edit') { const n = (db.notes || []).find((x) => x.id === a.p_id && x.from_id === m); if (!n || n.seen_at) throw new Error('Esa nota ya se ha leído y no se puede cambiar'); n.body = a.p_body.trim(); save('notes'); return null; }
       if (name === 'note_seen') { const n = (db.notes || []).find((x) => x.id === a.p_id && x.to_id === m); if (n && !n.seen_at) { n.seen_at = now; save('notes'); } return null; }
       return null;
     },
