@@ -406,3 +406,12 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 @keyframes miss{50%{background:color-mix(in srgb,#c2413b 18%,var(--soft))}}
 .minig{display:block;width:100%}
 @media(max-width:440px){.tabs a{font-size:9.5px;letter-spacing:-.2px}.tabs a svg{width:21px;height:21px}}
+
+.memo button{position:relative;overflow:hidden}
+.memo button span.pic{position:absolute;inset:4px;display:block}
+.memo button span.pic img{width:100%;height:100%;object-fit:cover;border-radius:10px;pointer-events:none}
+.memogrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:8px}
+.mmc{position:relative;aspect-ratio:1;border-radius:12px;overflow:hidden;background:var(--soft)}
+.mmc img{width:100%;height:100%;object-fit:cover}
+.mmc button{position:absolute;top:4px;right:4px;width:28px;height:28px;min-height:28px;padding:0;border:0;border-radius:50%;background:rgba(0,0,0,.55);color:#fff;font-size:16px;cursor:pointer}
+.mmc small{position:absolute;left:4px;bottom:4px;background:rgba(0,0,0,.5);color:#fff;font-size:10px;font-weight:800;padding:1px 6px;border-radius:999px}

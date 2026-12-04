@@ -270,3 +270,4 @@ alter publication supabase_realtime add table
 -- 2026-12-03: messages.reply_to (responder a un mensaje concreto).
 -- 2026-12-04: note_edit(p_id, p_body): editar notas propias sin leer.
 -- 2026-12-04: games (por turnos, solo mueve quien tiene el turno) y game_scores (récords); avisos game/game_move.
+-- 2026-12-04: memo_cards (fotos propias para Memoria, en moments/memo/).

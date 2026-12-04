@@ -63,7 +63,7 @@ async function enter() {
   try { await loadAll(); } catch (e) { return fatal('No llego a los datos: ' + e.message); }
   if (!member(user.id)) return renderJoin();
   me = member(user.id); partner = S.members.find((m) => m.id !== me.id) || null;
-  initJuegos({ S, api, ui, me: () => me, partner: () => partner, esc, toast, openModal, closeModal, render: () => { if (view === 'juegos') render(); else renderNav(); }, nameOf, colorOf });
+  initJuegos({ S, api, ui, me: () => me, partner: () => partner, esc, toast, openModal, closeModal, render: () => { if (view === 'juegos') render(); else renderNav(); }, nameOf, colorOf, urls, loadUrls, rnd, compress: (f) => compress(f, api.mode === 'demo' ? 500 : 900, 0.8) });
   $('#gate').innerHTML = ''; $('#app').hidden = false;
   $('#brand').textContent = APP_NAME;
   window.addEventListener('hashchange', route);
@@ -82,7 +82,7 @@ async function refreshPosted() {
   try { photoSt = await api.photoStatus(dayStr(today())); } catch { photoSt = { state: 'cerrada' }; }
 }
 async function loadUrls() {
-  const paths = [...S.daily_photos.map((p) => p.path), ...S.wishes.map((w) => w.image_path), ...S.moments.map((m) => m.photo_path)].filter((p) => p && !urls[p]);
+  const paths = [...S.daily_photos.map((p) => p.path), ...S.wishes.map((w) => w.image_path), ...S.moments.map((m) => m.photo_path), ...S.memo_cards.map((m) => m.path)].filter((p) => p && !urls[p]);
   if (paths.length) Object.assign(urls, await api.urls(paths));
 }
 const pending = new Set(); let tRemote = null, photoDay = null;
