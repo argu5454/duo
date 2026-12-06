@@ -61,6 +61,7 @@ async function boot() {
 async function enter() {
   await api.rpc('deliver_note_today').catch(() => {});
   try { await loadAll(); } catch (e) { return fatal('No llego a los datos: ' + e.message); }
+  if (api.mode !== 'demo') api.loadTable('activo_settings').then((r) => { if (r && r.length) { activoOn = true; try { render(); } catch {} } }).catch(() => {});
   if (!member(user.id)) return renderJoin();
   me = member(user.id); partner = S.members.find((m) => m.id !== me.id) || null;
   initJuegos({ S, api, ui, me: () => me, partner: () => partner, esc, toast, openModal, closeModal, render: () => { if (view === 'juegos') render(); else renderNav(); }, nameOf, colorOf, urls, loadUrls, rnd, compress: (f) => compress(f, api.mode === 'demo' ? 500 : 900, 0.8) });
@@ -194,7 +195,8 @@ function renderNav() {
   $('#tabs').innerHTML = SECTIONS.map(([k, l, s]) => `<a href="#${k}" ${k === view ? 'aria-current="page"' : ''}>${svg(ICON[k])}${s || l}${b(k)}</a>`).join('');
 }
 // Botón para cambiar entre Dúo y Pétalo (misma ventana, con transición)
-const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="./${q}" aria-current="page"><span aria-hidden="true">💞</span> Dúo</a><a href="diario/${q}"><span aria-hidden="true">🌸</span> Pétalo</a></nav>`; };
+let activoOn = false; // solo aparece en las cuentas que tienen Activo activado
+const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="./${q}" aria-current="page"><span aria-hidden="true">💞</span> Dúo</a><a href="diario/${q}"><span aria-hidden="true">🌸</span> Pétalo</a>${activoOn && !q ? `<a href="activo/"><span aria-hidden="true">👟</span> Activo</a>` : ''}</nav>`; };
 function render() {
   if (!me) return;
   const late = lateRoutines();
