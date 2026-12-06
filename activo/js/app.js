@@ -38,6 +38,9 @@ const CAMINO = [[0, 'Burgos', 'Salís de casa 🏠'], [21, 'Hornillos del Camino
 const WHY = ['Comer al poco de despertarte mantiene estable tu energía y quita antojos de dulce por la tarde.', 'Andar un rato después de comer ayuda a tu cuerpo a aprovechar mejor lo que has comido.', 'La comida casera llena más y da una energía que dura más que la de la comida rápida.', 'Dormir bien regula el hambre: con sueño, el cuerpo pide más dulce y más rápido.', 'Un poco de fuerza en casa es como cambiarle el motor al cuerpo: funciona mejor todo el día, incluso descansando.', 'Comer a horas parecidas cada día enseña a tu cuerpo que puede confiar: deja de guardar «por si acaso».', 'La fruta y la verdura dan fibra: te sientes llena más tiempo y con la tripa más feliz.', 'Moverse con alguien que quieres hace que el cuerpo libere más sustancias del bienestar. ¡Doble premio!', 'El agua ayuda a distinguir hambre de sed: a veces el antojo era sed.', 'Los cambios por dentro llegan antes que los de fuera: primero energía y mejor sueño, luego lo demás.'];
 const CHECK = [['energia', '⚡', 'Energía'], ['sueno', '😴', 'Sueño'], ['antojos', '🍬', 'Antojos bajo control'], ['fuerza', '💪', 'Me siento fuerte'], ['animo', '😊', 'Ánimo'], ['agusto', '🌷', 'A gusto conmigo']];
 const LEVELS = ['Semillita', 'Plantita', 'Hojita', 'Botón de flor', 'Flor', 'Flor con brillo', 'Jardín'];
+const PLATE = [['prot', '🍗', 'Proteína', 'carne, pescado, huevo, legumbre, queso…'], ['verde', '🥦', 'Verdura o fruta', ''], ['hidr', '🍞', 'Pan, arroz, pasta o patata', ''], ['grasa', '🫒', 'Aceite, aguacate o frutos secos', '']];
+const fullPlate = (m) => { const p = m.plate || []; return ['prot', 'verde', 'hidr'].every((k) => p.includes(k)); };
+const SWAPS = ['¿Antojo de hamburguesa? La casera con pan bueno y patatas al horno sabe igual de bien.', '¿Pizza? Una casera con base fina y lo que haya en la nevera: más rica y llena más.', '¿Algo dulce? Yogur con chocolate negro y fruta, o un bizcocho casero.', '¿Comida rápida? Un wrap de pollo, lechuga y salsa de yogur se hace en 10 minutos.'];
 const PLANS = ['Cena casera juntos con peli y manta', 'Paseo largo por el Espolón y chocolate caliente', 'Cocinar juntos una receta nueva', 'Tarde de bailar en casa con vuestra lista', 'Brunch el domingo en un sitio bonito'];
 // Botones de proteína: proteína por 100 ml / 100 g, o por unidad. La cantidad se ajusta al apuntar y se recuerda.
 const DEF_BUTTONS = [['Café con leche (termo)', '☕', 'ml', 3.3, 400], ['Colacao', '🍫', 'ml', 3.6, 300], ['Leche', '🥛', 'ml', 3.3, 250], ['Pechuga de pollo', '🍗', 'g', 23, 150], ['Huevos', '🥚', 'ud', 6.5, 2], ['Lata de atún', '🐟', 'ud', 19, 1], ['Yogur proteico', '🥄', 'ud', 15, 1], ['Batido de proteína (cacito)', '🥤', 'ud', 24, 1], ['Plato de lentejas', '🍲', 'ud', 18, 1], ['Ternera', '🥩', 'g', 26, 150], ['Salmón o merluza', '🐠', 'g', 20, 150], ['Jamón', '🥓', 'g', 30, 60], ['Queso fresco batido', '🧀', 'g', 9, 250], ['Pan', '🍞', 'g', 9, 80], ['Arroz o pasta (cocido)', '🍝', 'g', 3.5, 250], ['Bocadillo de pavo', '🥪', 'ud', 20, 1]];
@@ -102,8 +105,9 @@ function weekStats(n = today()) {
   const ePct = (Math.min(care / 4, 1) + Math.min(eAct / 3, 1)) / 2, gPct = (Math.min(pDays / 5, 1) + Math.min(gAct / 5, 1)) / 2;
   const bar = Math.min(100, Math.round(((ePct + gPct) / 2) * 80 + together * 10));
   const home = db.meals.filter((m) => m.user_id === 'e' && m.place === 'casa' && d.map(ds).includes(m.day)).length;
-  const colors = db.meals.filter((m) => m.user_id === 'e' && m.color && d.map(ds).includes(m.day)).length;
-  return { colors, care, eAct, gAct, pDays, together, ePct, gPct, bar, home };
+  const wk = db.meals.filter((m) => m.user_id === 'e' && m.slot !== 'extra' && d.map(ds).includes(m.day));
+  const colors = wk.filter((m) => (m.plate || []).includes('verde')).length, full = wk.filter(fullPlate).length;
+  return { full, colors, care, eAct, gAct, pDays, together, ePct, gPct, bar, home };
 }
 const totalCare = () => { const days = new Set(db.meals.filter((m) => m.user_id === 'e').map((m) => m.day)); return [...days].filter((d) => careDay(dsN(d))).length + new Set(db.moves.filter((m) => m.user_id === 'e' || m.together).map((m) => m.day)).size; };
 const level = () => Math.min(LEVELS.length - 1, Math.floor(totalCare() / 8));
@@ -111,7 +115,7 @@ const caminoKm = () => sum(db.moves.filter((m) => m.km).map((m) => m.km));
 const caminoAt = (km) => { let i = 0; while (i < CAMINO.length - 1 && CAMINO[i + 1][0] <= km) i++; return i; };
 const checks = () => (db.checks || []).filter((c) => c.user_id === 'e').sort((a, b) => a.day.localeCompare(b.day));
 const needCheck = () => { const c = checks().at(-1); return !c || today() - dsN(c.day) >= 14; };
-const eActions = () => db.meals.filter((m) => m.user_id === 'e' && m.slot !== 'extra').length + db.moves.filter((m) => m.user_id === 'e').length;
+const eActions = () => db.meals.filter((m) => m.user_id === 'e' && m.slot !== 'extra').length + db.meals.filter((m) => m.user_id === 'e' && m.slot !== 'extra' && fullPlate(m)).length + db.moves.filter((m) => m.user_id === 'e').length;
 const stickersOwned = () => Math.max(0, Math.min(STICKERS.length, Math.floor((eActions() - (S('e').base || 0)) / 3)));
 const toNext = () => 3 - ((eActions() - (S('e').base || 0)) % 3);
 function weeksWon() { let w = 0; for (let m = monday(today()) - 7; m > today() - 120; m -= 7) if ([0, 1, 2, 3, 4, 5, 6].filter((i) => careDay(m + i)).length >= 4) w++; return w; }
@@ -154,6 +158,7 @@ function vEHoy() {
   <div class="grid">
   <section class="card kawaii"><h2>🍓 Tus comidas de hoy</h2>
     ${!meals.some((m) => m.slot === 'despertar') ? `<div class="mission"><b>☕ Misión de la mañana: café + algo</b><div class="small">Idea de hoy: ${esc(idea)}. Así llegas con más energía a la comida.</div></div>` : ''}
+    ${meals.some((m) => m.place === 'pedido' || m.place === 'fuera') ? `<div class="mission" style="background:linear-gradient(135deg,#f1ecff,#ffeef4);border-color:#e3d7fb"><b>💡 Para la próxima</b><div class="small">${SWAPS[today() % SWAPS.length]}</div></div>` : ''}
     ${slotHtml}
     ${meals.filter((m) => m.slot === 'extra').map((m) => { const pl = PLACES.find((p) => p[0] === m.place); return `<div class="meal done"><div class="ic">🍬</div><div class="tx"><b>Algo entre horas</b><span class="small mute">a las ${hhmm(m.at)}${pl ? ' · ' + pl[1] : ''}</span></div>${m.photo ? `<img src="${m.photo}" alt="">` : ''}<button class="tick" data-act="mealEdit" data-slot="extra" data-id="${m.id}" aria-label="Cambiar">✓</button></div>`; }).join('')}
     <button class="btn2 btn-wide" data-act="meal" data-slot="extra">🍬 Algo entre horas</button>
@@ -163,7 +168,8 @@ function vEHoy() {
   <section class="card kawaii"><h2>🌷 Tu semana</h2>
     <div class="small b mute">Días que te has cuidado (tu meta: 4)</div><div class="flowers">${weekDaysAll().map((n) => `<span class="${careDay(n) ? 'on' : ''}" title="${DOWS[dow(n)]}">🌸</span>`).join('')}</div>
     <div class="row sb" style="margin-top:10px"><span class="b">🏠 Comidas de casa esta semana</span><span class="big">${w.home}</span></div>
-    <div class="row sb"><span class="b">🌈 Comidas con color</span><span class="big">${w.colors}</span></div>
+    <div class="row sb"><span class="b">⭐ Platos completos</span><span class="big">${w.full}</span></div>
+    <div class="row sb"><span class="b">🥦 Comidas con verdura o fruta</span><span class="big">${w.colors}</span></div>
     <div class="row sb"><span class="b">🏆 Semanas ganadas</span><span class="big">${weeksWon()}</span></div>
     <div class="small b mute" style="margin-top:8px">💞 Barra de pareja</div><div class="bar"><i style="width:${w.bar}%"></i></div></section>
   ${needCheck() ? `<section class="card kawaii"><h2>🌷 ¿Cómo te sientes estas semanas?</h2><p class="small">Un minuto cada dos semanas. Así verás cómo vas cambiando por dentro.</p><button class="btn" data-act="check">Responder</button></section>` : ''}
@@ -195,20 +201,20 @@ function checkSheet() {
 }
 function mealSheet(slot, existing) {
   const s = slot === 'extra' ? ['extra', '🍬', 'Algo entre horas'] : eSlots().find((x) => x[0] === slot) || [slot, '🍽️', slot];
-  let place = existing?.place || null, photo = existing?.photo || null, color = !!existing?.color; const shared = !!S('e').sharePhotos;
+  let place = existing?.place || null, photo = existing?.photo || null, plate = [...(existing?.plate || [])]; const shared = !!S('e').sharePhotos;
   modal(`<h2>${s[1]} ${esc(s[2])}</h2><p class="small mute">¿Dónde? (si quieres decirlo)</p>
     <div class="chips" id="pl">${PLACES.map(([k, e, l]) => `<button class="chip" data-p="${k}" aria-pressed="${place === k}">${e} ${l}</button>`).join('')}</div>
-    <p class="small mute" style="margin:12px 0 4px">¿Llevaba algo de color? (si te apetece)</p><button class="chip" id="col" aria-pressed="${color}">🌈 Fruta o verdura</button>
+    <p class="small mute" style="margin:12px 0 4px">¿Qué llevaba? (si te apetece) · con los tres primeros es un ⭐ plato completo</p><div class="chips" id="plt">${PLATE.map(([k, e, l]) => `<button class="chip" data-k="${k}" aria-pressed="${plate.includes(k)}">${e} ${l}</button>`).join('')}</div>
     <label class="f-l">Foto (opcional)</label><input type="file" accept="image/*" id="ph" class="f"><div id="phv">${photo ? `<img src="${photo}" style="width:90px;border-radius:16px;margin-top:8px">` : ''}</div>
     <div class="foot">${existing ? '<button class="danger" id="del">Quitar</button>' : ''}<button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">${existing ? 'Guardar' : 'Hecho ♡'}</button></div>`, (m) => {
     m.querySelectorAll('#pl button').forEach((b) => (b.onclick = () => { place = place === b.dataset.p ? null : b.dataset.p; m.querySelectorAll('#pl button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.p === place)); }));
     m.querySelector('#ph').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; photo = await shrink(f); m.querySelector('#phv').innerHTML = `<img src="${photo}" style="width:90px;border-radius:16px;margin-top:8px">`; };
-    m.querySelector('#col').onclick = (e) => { color = !color; e.currentTarget.setAttribute('aria-pressed', color); };
+    m.querySelectorAll('#plt button').forEach((x) => (x.onclick = () => { const k = x.dataset.k; plate = plate.includes(k) ? plate.filter((y) => y !== k) : [...plate, k]; x.setAttribute('aria-pressed', plate.includes(k)); }));
     m.querySelector('#cx').onclick = closeModal;
     if (existing) m.querySelector('#del').onclick = () => { db.meals = db.meals.filter((x) => x.id !== existing.id); save(); closeModal(); render(); };
     m.querySelector('#ok').onclick = () => {
-      if (existing) Object.assign(db.meals.find((x) => x.id === existing.id), { place, photo, shared, color });
-      else db.meals.push({ id: uid(), user_id: 'e', day: ds(today()), slot, place, photo, shared, color, at: new Date().toISOString() });
+      if (existing) Object.assign(db.meals.find((x) => x.id === existing.id), { place, photo, shared, plate });
+      else db.meals.push({ id: uid(), user_id: 'e', day: ds(today()), slot, place, photo, shared, plate, at: new Date().toISOString() });
       save(); closeModal(); if (slot === 'extra') { render(); toast('Apuntado ✓'); } else afterCare();
     };
   });
@@ -231,7 +237,7 @@ function afterCare() {
 }
 function vStickers() {
   const n = stickersOwned();
-  return `<h1 class="hand" style="font-size:38px;color:var(--pinkInk)">Álbum de pegatinas</h1><p class="mute b small">Cada 3 cuidados (comidas o ratos moviéndote) sale una sorpresa. Todas valen lo mismo.</p>
+  return `<h1 class="hand" style="font-size:38px;color:var(--pinkInk)">Álbum de pegatinas</h1><p class="mute b small">Cada 3 cuidados sale una sorpresa. Las comidas a tu hora y los ratos moviéndote cuentan uno; los platos completos ⭐ cuentan doble.</p>
   <div class="stk">${STICKERS.map((s, i) => `<div class="${i < n ? '' : 'no'}">${i < n ? s : '?'}</div>`).join('')}</div>`;
 }
 
@@ -371,7 +377,7 @@ function vPanelEva() {
   <div class="grid">
   ${alert ? `<div class="alert"><b>💛 ${alert}</b><div class="small">Igual es buen momento para un plan juntos: «${PLANS[t % PLANS.length]}». Mejor proponer algo rico y apetecible que preguntar por lo que ha comido.</div></div>` : ''}
   <section class="card"><h2>🌸 Comidas marcadas (7 días)</h2><div class="dots">${days.map((x) => { const c = meals.filter((m) => m.day === ds(x)).length; return `<div>${DOWS[dow(x)]}<b>${c >= n ? '🌸' : c >= 2 ? '🌷' : c ? '🌱' : '·'}</b>${c}/${n}</div>`; }).join('')}</div></section>
-  <section class="card"><h2>🏠 Dónde ha comido esta semana</h2><p class="small b" style="margin:0 0 4px">🍬 Algo entre horas: ${wk.filter((m) => m.slot === 'extra').length}</p><p>${PLACES.map(([k, e, l]) => `${e} ${l}: <b>${wk.filter((m) => m.place === k).length}</b>`).join(' · ')} · sin decir: <b>${wk.filter((m) => !m.place).length}</b></p><p class="small mute" style="margin:0">Ella solo ve su contador de comidas en casa, en positivo.</p></section>
+  <section class="card"><h2>🏠 Cómo ha comido esta semana</h2><p class="small b" style="margin:0 0 4px">⭐ Platos completos: ${w.full} · 🥦 con verdura o fruta: ${w.colors}</p><p class="small b" style="margin:0 0 4px">🍬 Algo entre horas: ${wk.filter((m) => m.slot === 'extra').length}</p><p>${PLACES.map(([k, e, l]) => `${e} ${l}: <b>${wk.filter((m) => m.place === k).length}</b>`).join(' · ')} · sin decir: <b>${wk.filter((m) => !m.place).length}</b></p><p class="small mute" style="margin:0">Ella solo ve su contador de comidas en casa, en positivo.</p></section>
   <section class="card"><h2>⚡ Energía (de Pétalo)</h2><div class="dots">${days.map((x) => `<div>${DOWS[dow(x)]}<b>${['', '🪫', '😪', '🙂', '😊', '⚡'][en(x) || 0] || '·'}</b></div>`).join('')}</div></section>
   <section class="card"><h2>👟 Días activos y semana</h2><p>Días activos: <b>${w.eAct}</b> · días cuidados: <b>${w.care}</b>/4 · juntos: <b>${w.together}</b></p></section>
   ${photos.length ? `<section class="card"><h2>📷 Fotos que comparte</h2><div class="row">${photos.map((p) => `<img src="${p.photo}" style="width:80px;height:80px;border-radius:16px;object-fit:cover">`).join('')}</div></section>` : ''}
