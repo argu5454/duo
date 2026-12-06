@@ -82,17 +82,19 @@ function render() {
 const NUT = [['kcal', 'Energía', 'kcal'], ['fat', 'Grasas', 'g'], ['satfat', '  de las cuales saturadas', 'g'], ['carbs', 'Hidratos de carbono', 'g'], ['sugar', '  de los cuales azúcares', 'g'], ['fiber', 'Fibra', 'g'], ['prot', 'Proteínas', 'g'], ['salt', 'Sal', 'g']];
 const calc = (f, qty) => { const k = qty / 100; return { kcal: Math.round(+f.kcal * k), prot: Math.round(+f.prot * k * 10) / 10, carbs: Math.round(+f.carbs * k * 10) / 10, fat: Math.round(+f.fat * k * 10) / 10 }; };
 const dayTot = (n) => { const r = S.log.filter((x) => x.day === ds(n)); return { kcal: sum(r.map((x) => +x.kcal)), prot: sum(r.map((x) => +x.prot)), carbs: sum(r.map((x) => +x.carbs)), fat: sum(r.map((x) => +x.fat)) }; };
-let q = '', tab = 'recientes';
+let q = '', tab = 'recientes', vday = null; // vday: día que se está viendo (null = hoy)
 function recents() { const seen = new Set(), out = []; for (const l of [...S.log].sort((a, b) => b.at.localeCompare(a.at))) { const f = S.foods.find((x) => x.id === l.food_id); if (f && !seen.has(f.id)) { seen.add(f.id); out.push(f); } if (out.length >= 12) break; } return out; }
 function foodList() {
   const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   let list = q ? S.foods.filter((f) => norm(f.name + ' ' + (f.brand || '')).includes(norm(q))) : tab === 'recientes' ? recents() : S.foods.filter((f) => f.kind === tab);
   if (!q && tab === 'recientes' && !list.length) list = [...S.foods].sort((a, b) => b.uses - a.uses).slice(0, 12);
   list = q ? list.sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name)) : tab === 'recientes' ? list : list.sort((a, b) => a.name.localeCompare(b.name));
+  if (!q && tab === 'producto' && !list.length) return '<p class="mute small">Aquí salen los productos que añadas con el código de barras o con la foto de la etiqueta.</p>';
   return list.length ? `<ul class="lst">${list.map((f) => `<li><button class="row" data-act="log" data-id="${f.id}" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:44px;padding:0;color:var(--ink)"><span style="font-size:20px">${esc(f.emoji)}</span><span style="flex:1"><b>${esc(f.name)}</b>${f.brand ? ` <span class="small mute">${esc(f.brand)}</span>` : ''}<br><span class="small mute">por 100 ${f.base}: ${f1(+f.prot)} g prot · ${Math.round(+f.kcal)} kcal</span></span></button></li>`).join('')}</ul>` : `<p class="mute small">Nada con «${esc(q)}». Añádelo con los botones de abajo.</p>`;
 }
 function vHoy() {
-  const t = today(), tg = S.set.protein, tot = dayTot(t), rows = S.log.filter((p) => p.day === ds(t)).sort((a, b) => a.at.localeCompare(b.at));
+  const t = today(), vd = vday ?? t, tg = S.set.protein, tot = dayTot(vd), rows = S.log.filter((p) => p.day === ds(vd)).sort((a, b) => a.at.localeCompare(b.at));
+  const dayName = vd === t ? 'hoy' : vd === t - 1 ? 'ayer' : new Date(vd * DAY).toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const size = S.sizes.find((x) => x.day === ds(t))?.size;
   const h = new Date().getHours(), left = Math.round(tg - tot.prot), sugg = left > 25 && (h >= 18 || h < 4) ? suggest(left) : '';
   const ws = [...S.weights].sort((a, b) => b.at.localeCompare(a.at)), last = ws[0];
@@ -101,14 +103,15 @@ function vHoy() {
   const mv = S.moves.filter((m) => m.day === ds(t));
   return `<h1 class="t">Hola, Guille</h1><p class="mute b small" style="margin:0 0 14px">Objetivo: ${tg} g de proteína · unas ${S.set.kcal} kcal</p>
   <div class="grid">
-  <section class="card"><div class="row sb"><h2>🥩 Proteína de hoy</h2><span class="big">${Math.round(tot.prot)}<span class="small mute"> / ${tg} g</span></span></div>
+  <section class="card"><div class="row sb" style="margin-bottom:6px"><button class="btn2" data-act="dprev" aria-label="Día anterior" style="min-height:36px;padding:0 12px">‹</button><b class="small">${vd === t ? 'Hoy' : esc(dayName.charAt(0).toUpperCase() + dayName.slice(1))}</b><button class="btn2" data-act="dnext" aria-label="Día siguiente" style="min-height:36px;padding:0 12px" ${vd >= t ? 'disabled' : ''}>›</button></div>
+    <div class="row sb"><h2>🥩 Proteína de ${dayName}</h2><span class="big">${Math.round(tot.prot)}<span class="small mute"> / ${tg} g</span></span></div>
     <div class="bar"><i style="width:${Math.min(100, (tot.prot / tg) * 100)}%"></i></div>
     <div class="row sb small b" style="margin-top:8px"><span>🔥 ${Math.round(tot.kcal)} / ${S.set.kcal} kcal</span><span class="mute">Hidratos ${Math.round(tot.carbs)} g · Grasas ${Math.round(tot.fat)} g</span></div>
     ${sugg ? `<p class="small b" style="margin:8px 0 0">💡 Te faltan ${left} g: ${esc(sugg)}</p>` : ''}
-    ${rows.length ? `<ul class="lst">${rows.map((p) => `<li><span class="small mute" style="width:42px">${hhmm(p.at)}</span><span style="flex:1">${esc(p.name)} <span class="small mute">· ${esc(p.portion || f1(+p.qty) + ' ' + p.base)}</span></span><span class="small" style="text-align:right"><b>${f1(+p.prot)} g</b><br><span class="mute">${Math.round(+p.kcal)} kcal</span></span><button class="x" data-act="relog" data-id="${p.id}" aria-label="Repetir">↻</button><button class="x" data-act="delLog" data-id="${p.id}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : '<p class="small mute" style="margin:10px 0 0">Aún no has apuntado nada hoy.</p>'}
+    ${rows.length ? `<ul class="lst">${rows.map((p) => `<li><button data-act="entry" data-id="${p.id}" class="row" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:44px;padding:0;color:var(--ink);gap:8px"><span class="small mute" style="width:42px">${hhmm(p.at)}</span><span style="flex:1">${esc(p.name)} <span class="small mute">· ${esc(p.portion || f1(+p.qty) + ' ' + p.base)}</span></span><span class="small" style="text-align:right"><b>${f1(+p.prot)} g</b><br><span class="mute">${Math.round(+p.kcal)} kcal</span></span></button><button class="x" data-act="delLog" data-id="${p.id}" aria-label="Borrar" style="width:40px;min-height:40px;font-size:16px">🗑️</button></li>`).join('')}</ul><p class="small mute" style="margin:4px 0 0">Toca un apunte para cambiar la cantidad o repetirlo; 🗑️ para borrarlo.</p>` : `<p class="small mute" style="margin:10px 0 0">No hay nada apuntado ${vd === t ? 'hoy' : 'ese día'}.</p>`}
     <div class="small b mute" style="margin-top:12px">¿Cómo ha sido el día de comida? (opcional)</div><div class="chips">${SIZES.map(([k, l]) => `<button class="chip" data-act="size" data-k="${k}" aria-pressed="${size === k}">${l}</button>`).join('')}</div></section>
   <section class="card"><h2>🍽️ Apuntar</h2><input class="f" id="fq" type="search" placeholder="Buscar: leche, colacao, lentejas…" value="${esc(q)}" style="margin:0 0 8px" autocomplete="off">
-    ${q ? '' : `<div class="seg">${[['recientes', 'Recientes'], ['alimento', 'Alimentos'], ['plato', 'Platos']].map(([k, l]) => `<button data-act="tab" data-k="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>`}
+    ${q ? '' : `<div class="seg">${[['recientes', 'Recientes'], ['producto', 'Mis productos'], ['alimento', 'Alimentos'], ['plato', 'Platos']].map(([k, l]) => `<button data-act="tab" data-k="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>`}
     <div id="flist">${foodList()}</div>
     <div class="chips" style="margin-top:10px"><button class="chip" data-act="scan">▦ Código de barras</button><button class="chip" data-act="ocr">📸 Foto de la etiqueta</button><button class="chip" data-act="foodNew">✏️ A mano</button><button class="chip" data-act="quick">⚡ Solo proteína</button></div>
     <input type="file" id="camScan" accept="image/*" capture="environment" hidden><input type="file" id="camOcr" accept="image/*" capture="environment" hidden></section>
@@ -159,7 +162,7 @@ function foodSheet(f, pre = {}) {
   modal(`<h2>${f ? '✏️ Editar' : '➕ Nuevo alimento o plato'}</h2>${pre._note ? `<p class="small alert" style="margin:0 0 8px">${esc(pre._note)}</p>` : ''}
     <label class="f-l">Nombre</label><input class="f" id="nm" value="${esc(e.name)}" placeholder="Leche semidesnatada">
     <div class="row" style="gap:8px"><div style="flex:2"><label class="f-l">Marca (opcional)</label><input class="f" id="br" value="${esc(e.brand || '')}"></div><div style="flex:1"><label class="f-l">Emoji</label><input class="f" id="em" value="${esc(e.emoji)}"></div></div>
-    <div class="seg" id="kd" style="margin-top:10px">${[['alimento', 'Alimento'], ['plato', 'Plato']].map(([k, l]) => `<button data-k="${k}" aria-pressed="${e.kind === k}">${l}</button>`).join('')}</div>
+    <div class="seg" id="kd" style="margin-top:10px">${[['producto', 'Producto'], ['alimento', 'Alimento'], ['plato', 'Plato']].map(([k, l]) => `<button data-k="${k}" aria-pressed="${e.kind === k}">${l}</button>`).join('')}</div>
     <div class="seg" id="bs">${[['g', 'Sólido (por 100 g)'], ['ml', 'Líquido (por 100 ml)']].map(([k, l]) => `<button data-k="${k}" aria-pressed="${e.base === k}">${l}</button>`).join('')}</div>
     <div class="small b mute" style="margin-top:6px">Información nutricional por 100</div>
     ${NUT.map(([k, l, u]) => `<div class="row" style="gap:8px;margin:4px 0"><label for="n_${k}" class="small" style="flex:1;${l.startsWith('  ') ? 'padding-left:14px' : 'font-weight:800'}">${l.trim()}</label><input class="f" id="n_${k}" inputmode="decimal" value="${e[k] ?? ''}" style="width:96px;margin:0"><span class="small mute" style="width:30px">${u}</span></div>`).join('')}
@@ -180,38 +183,70 @@ function foodSheet(f, pre = {}) {
       const row = { name, brand: m.querySelector('#br').value.trim() || null, emoji: m.querySelector('#em').value || '🍽️', kind, base, portions: portions.filter((p) => p.n && p.a > 0), barcode: e.barcode || null };
       for (const [k] of NUT) { const v = num(m.querySelector('#n_' + k).value); row[k] = v ?? (['kcal', 'prot', 'carbs', 'fat'].includes(k) ? 0 : null); }
       closeModal();
-      run(async () => { if (f && f.id) ok(await sb.from('activo_foods').update(row).eq('id', f.id)); else { const d = ok(await sb.from('activo_foods').insert(row).select().single()); setTimeout(() => { const nf = S.foods.find((x) => x.id === d.id); if (nf) logSheet(nf); }, 400); } }, 'Guardado en tu base de datos');
+      if (!f && kind === 'producto') { tab = 'producto'; q = ''; }
+      run(async () => { if (f && f.id) ok(await sb.from('activo_foods').update(row).eq('id', f.id)); else ok(await sb.from('activo_foods').insert(row)); }, f ? 'Guardado' : kind === 'producto' ? 'Añadido a Mis productos 📦 (no se ha apuntado como comido)' : 'Añadido a tu base de datos');
     };
   });
 }
 
+function entrySheet(l) {
+  const f = S.foods.find((y) => y.id === l.food_id); let qty = +l.qty;
+  const show = (m) => { const c = f ? calc(f, qty) : { prot: +l.prot, kcal: +l.kcal, carbs: +l.carbs, fat: +l.fat }; m.querySelector('#res').innerHTML = `<span class="big">${f1(c.prot)} g</span> <span class="b">de proteína</span><div class="small mute">${Math.round(c.kcal)} kcal · hidratos ${f1(c.carbs)} g · grasas ${f1(c.fat)} g</div>`; };
+  modal(`<h2>${esc(l.name)}</h2><p class="small mute" style="margin-top:-6px">Apuntado el ${fdate(l.at)} a las ${hhmm(l.at)} · ${esc(l.portion || '')}</p>
+    ${f ? `<label class="f-l">Cantidad (${f.base})</label><input class="f" id="qq" inputmode="decimal" value="${f1(qty).replace('.', ',')}">` : ''}
+    <div id="res" style="margin-top:10px"></div>
+    <div class="foot"><button class="danger" id="del">🗑️ Borrar</button>${f ? '<button class="btn2" id="rep">↻ Repetir ahora</button><button class="btn" id="ok">Guardar</button>' : '<button class="btn2" id="cx">Cerrar</button>'}</div>`, (m) => {
+    show(m);
+    if (f) m.querySelector('#qq').oninput = (e) => { const v = num(e.target.value); if (v > 0) { qty = v; show(m); } };
+    m.querySelector('#del').onclick = () => { if (!confirm(`¿Borrar «${l.name}» de lo que has comido?`)) return; closeModal(); run(() => sb.from('activo_log').delete().eq('id', l.id).then(ok), 'Borrado'); };
+    if (!f) { m.querySelector('#cx').onclick = closeModal; return; }
+    m.querySelector('#rep').onclick = () => { closeModal(); logSheet(f, { qty }); };
+    m.querySelector('#ok').onclick = () => { const c = calc(f, qty); closeModal(); run(() => sb.from('activo_log').update({ qty, portion: `${f1(qty)} ${f.base}`, ...c }).eq('id', l.id).then(ok), 'Cambiado'); };
+  });
+}
+
 /* ---- leer etiquetas: código de barras (Open Food Facts) o foto (OCR) ---- */
+const loadOcr = () => window.Tesseract ? Promise.resolve() : new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; sc.onload = res; sc.onerror = rej; document.head.appendChild(sc); });
+const eanOk = (c) => { if (!/^\d{8}$|^\d{12,13}$/.test(c)) return false; const d = c.padStart(13, '0').split('').map(Number); const s = d.slice(0, 12).reduce((a, x, i) => a + x * (i % 2 ? 3 : 1), 0); return (10 - (s % 10)) % 10 === d[12]; };
+function findEan(text) {
+  const lines = text.split('\n').map((l) => l.replace(/\D/g, '')).filter(Boolean), all = [...lines, lines.join('')];
+  for (const l of all) for (const n of [13, 12, 8]) for (let i = 0; i + n <= l.length; i++) { const c = l.slice(i, i + n); if (eanOk(c)) return c; }
+  return lines.sort((a, b) => b.length - a.length)[0] || '';
+}
 async function fromBarcode(file) {
-  let code = null;
-  if ('BarcodeDetector' in window) { try { const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] }); const r = await det.detect(await createImageBitmap(file)); code = r[0]?.rawValue || null; } catch {} }
-  if (!code) code = (prompt('No he podido leer el código en la foto. Escribe los números de debajo del código de barras:') || '').replace(/\D/g, '');
-  if (!code) return;
-  const mine = S.foods.find((x) => x.barcode === code); if (mine) return logSheet(mine);
+  toast('Leyendo los números del código…');
+  let code = '';
+  if ('BarcodeDetector' in window) { try { const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e'] }); const r = await det.detect(await createImageBitmap(file)); code = r[0]?.rawValue || ''; } catch {} }
+  if (!code) { try { await loadOcr(); const w = await window.Tesseract.createWorker('eng'); await w.setParameters({ tessedit_char_whitelist: '0123456789 ' }); const { data } = await w.recognize(file); await w.terminate(); code = findEan(data.text || ''); } catch {} }
+  modal(`<h2>▦ Código del producto</h2><p class="small mute">${code ? (eanOk(code) ? 'He leído este código. Compruébalo con el del envase.' : 'He leído esto, pero no parece completo. Corrígelo mirando los números de debajo de las barras.') : 'No he podido leerlo. Escribe los números de debajo de las barras.'}</p>
+    <input class="f" id="cd" inputmode="numeric" value="${esc(code)}" placeholder="8410000000000" style="font-size:22px;letter-spacing:2px">
+    <div class="foot"><button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">Buscar</button></div>`, (m) => {
+    m.querySelector('#cx').onclick = closeModal;
+    m.querySelector('#ok').onclick = () => { const c = m.querySelector('#cd').value.replace(/\D/g, ''); if (c.length < 8) return toast('Faltan números'); closeModal(); lookup(c); };
+  });
+}
+async function lookup(code) {
+  const mine = S.foods.find((x) => x.barcode === code); if (mine) { toast('Ya lo tienes en Mis productos'); tab = 'producto'; q = ''; return render(); }
   toast('Buscando el producto…');
   try {
     const j = await fetch(`https://world.openfoodfacts.org/api/v2/product/${code}.json?fields=product_name,product_name_es,brands,nutriments,quantity,serving_size,serving_quantity`).then((r) => r.json());
     if (j.status !== 1 || !j.product) throw new Error('no está');
     const p = j.product, n = p.nutriments || {}, g = (k) => (n[k + '_100g'] != null ? Math.round(+n[k + '_100g'] * 10) / 10 : null);
     const liquid = /\b(ml|cl|l)\b/i.test(p.quantity || '') ;
-    const pre = { name: p.product_name_es || p.product_name || 'Producto', brand: (p.brands || '').split(',')[0] || null, barcode: code, base: liquid ? 'ml' : 'g', kcal: g('energy-kcal'), prot: g('proteins'), carbs: g('carbohydrates'), sugar: g('sugars'), fat: g('fat'), satfat: g('saturated-fat'), fiber: g('fiber'), salt: g('salt'), portions: p.serving_quantity ? [{ n: 'Ración', a: +p.serving_quantity }] : [], _note: 'Datos de Open Food Facts. Revísalos con la etiqueta antes de guardar.' };
+    const pre = { kind: 'producto', name: p.product_name_es || p.product_name || 'Producto', brand: (p.brands || '').split(',')[0] || null, barcode: code, base: liquid ? 'ml' : 'g', kcal: g('energy-kcal'), prot: g('proteins'), carbs: g('carbohydrates'), sugar: g('sugars'), fat: g('fat'), satfat: g('saturated-fat'), fiber: g('fiber'), salt: g('salt'), portions: p.serving_quantity ? [{ n: 'Ración', a: +p.serving_quantity }] : [], _note: 'Datos de Open Food Facts. Revísalos con la etiqueta antes de guardar.' };
     foodSheet(null, pre);
-  } catch { foodSheet(null, { barcode: code, _note: 'No he encontrado este código en Open Food Facts. Prueba con «Foto de la etiqueta» o rellénalo a mano.' }); }
+  } catch { foodSheet(null, { kind: 'producto', barcode: code, _note: 'No he encontrado este código en Open Food Facts. Prueba con «Foto de la etiqueta» o rellénalo a mano.' }); }
 }
 async function fromLabel(file) {
   toast('Leyendo la etiqueta… (tarda unos segundos)');
   try {
     if (!window.Tesseract) await new Promise((res, rej) => { const s = document.createElement('script'); s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js'; s.onload = res; s.onerror = rej; document.head.appendChild(s); });
     const { data } = await window.Tesseract.recognize(file, 'spa');
-    const pre = parseLabel(data.text || '');
+    const pre = { kind: 'producto', ...parseLabel(data.text || '') };
     const found = Object.keys(pre).filter((k) => pre[k] != null).length;
     pre._note = found ? `He leído ${found} de 8 valores. Revisa que coincidan con la etiqueta y completa lo que falte.` : 'No he podido leer los valores. Rellénalos a mano (prueba otra foto más cerca y recta).';
     foodSheet(null, pre);
-  } catch { foodSheet(null, { _note: 'No se ha podido leer la foto. Rellénalo a mano.' }); }
+  } catch { foodSheet(null, { kind: 'producto', _note: 'No se ha podido leer la foto. Rellénalo a mano.' }); }
 }
 function parseLabel(text) {
   const lines = text.replace(/\r/g, '').split('\n').map((l) => l.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''));
@@ -287,7 +322,10 @@ function onClick(e) {
   const b = e.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, id = b.dataset.id;
   if (a === 'log') return logSheet(S.foods.find((y) => y.id === id));
   if (a === 'relog') { const l = S.log.find((y) => y.id === id), f = S.foods.find((y) => y.id === l?.food_id); if (f) return logSheet(f, l); return toast('Ese alimento ya no está en tu base de datos'); }
-  if (a === 'delLog') return run(() => sb.from('activo_log').delete().eq('id', id).then(ok));
+  if (a === 'delLog') { const l = S.log.find((y) => y.id === id); if (!l || !confirm(`¿Borrar «${l.name}» de lo que has comido?`)) return; return run(() => sb.from('activo_log').delete().eq('id', id).then(ok), 'Borrado'); }
+  if (a === 'entry') return entrySheet(S.log.find((y) => y.id === id));
+  if (a === 'dprev') { vday = (vday ?? today()) - 1; return render(); }
+  if (a === 'dnext') { vday = Math.min(today(), (vday ?? today()) + 1); if (vday === today()) vday = null; return render(); }
   if (a === 'tab') { tab = b.dataset.k; return render(); }
   if (a === 'foodNew') return foodSheet();
   if (a === 'foodEdit') return foodSheet(S.foods.find((y) => y.id === id));
