@@ -78,6 +78,54 @@ function render() {
   $('#view').innerHTML = appSw('m') + ({ hoy: vHoy, progreso: vProgreso, ajustes: vAjustes }[view] || vHoy)();
 }
 
+/* ---------------- Gemini ---------------- */
+const GEMINI = `Eres mi nutricionista. Te voy a mandar una foto y/o una descripción de lo que he comido.
+
+1. Identifica cada alimento o plato por separado (por ejemplo: macarrones, pan, yogur).
+2. Estima la cantidad de cada cosa en gramos (o ml si es bebida). Usa como referencia el plato, los cubiertos o la mano que salgan en la foto. Si yo te digo la cantidad, usa la mía.
+3. Calcula para cada cosa: kcal, proteínas, hidratos, azúcares, grasas, saturadas, fibra y sal. Usa valores de tablas españolas (BEDCA) o los de la etiqueta si te la paso. Si es de una cadena (Burger King, McDonald's, Telepizza…), usa sus valores oficiales.
+4. Contesta con una tabla corta y el total. Si algo no está claro, dilo y pregúntame.
+5. Al final pon SIEMPRE este bloque, con este formato exacto:
+
+\`\`\`json
+{"activo":[{"nombre":"Macarrones con tomate","cantidad":350,"unidad":"g","kcal":560,"proteinas":24,"hidratos":75,"azucares":9,"grasas":17,"saturadas":5,"fibra":5,"sal":1.8}]}
+\`\`\`
+
+Un objeto por cada alimento. Los números son del total de esa cantidad (no por 100 g) y con punto para los decimales.`;
+function parseGemini(txt) {
+  const m = txt.match(/```(?:json)?\s*([\s\S]*?)```/) || [null, txt.slice(txt.indexOf('{'), txt.lastIndexOf('}') + 1)];
+  const j = JSON.parse(m[1].trim()); const arr = Array.isArray(j) ? j : j.activo || [];
+  return arr.map((x) => ({ name: String(x.nombre || x.name || 'Comida').slice(0, 80), qty: +x.cantidad || +x.gramos || 100, base: x.unidad === 'ml' ? 'ml' : 'g', kcal: +x.kcal || 0, prot: +x.proteinas || +x.proteina || 0, carbs: +x.hidratos || 0, sugar: x.azucares != null ? +x.azucares : null, fat: +x.grasas || 0, satfat: x.saturadas != null ? +x.saturadas : null, fiber: x.fibra != null ? +x.fibra : null, salt: x.sal != null ? +x.sal : null }));
+}
+function geminiSheet() {
+  modal(`<h2>✨ Pegar de Gemini</h2><p class="small mute">Pega aquí la respuesta de Gemini (con el bloque del final).</p>
+    <textarea class="f" id="gt" rows="7" placeholder='{"activo":[…]}'></textarea>
+    <div class="foot"><button class="btn2" id="cp">Copiar instrucciones</button><button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">Leer</button></div>`, (m) => {
+    m.querySelector('#cx').onclick = closeModal;
+    m.querySelector('#cp').onclick = async () => { try { await navigator.clipboard.writeText(GEMINI); toast('Instrucciones copiadas: pégalas en Gemini'); } catch { toast('No se ha podido copiar'); } };
+    m.querySelector('#ok').onclick = () => { let items; try { items = parseGemini(m.querySelector('#gt').value); } catch { return toast('No encuentro el bloque de datos. Pega la respuesta entera.'); } if (!items.length) return toast('No hay alimentos en el bloque'); geminiReview(items); };
+  });
+}
+function geminiReview(items) {
+  modal(`<h2>✨ Esto ha calculado Gemini</h2><ul class="lst">${items.map((x, i) => `<li><input type="checkbox" data-gi="${i}" checked aria-label="Apuntar ${esc(x.name)}"><span style="flex:1"><b>${esc(x.name)}</b> <span class="small mute">· ${f1(x.qty)} ${x.base}</span><br><span class="small mute">${Math.round(x.kcal)} kcal · hidratos ${f1(x.carbs)} g · grasas ${f1(x.fat)} g</span></span><b>${f1(x.prot)} g</b></li>`).join('')}</ul>
+    <p class="b" style="margin:6px 0 0">Total: ${f1(sum(items.map((x) => x.prot)))} g de proteína · ${Math.round(sum(items.map((x) => x.kcal)))} kcal</p>
+    <label class="row small b" style="margin-top:10px"><input type="checkbox" id="sv"> Guardar también como platos en mi base de datos</label>
+    <div class="foot"><button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">Apuntar lo marcado</button></div>`, (m) => {
+    m.querySelector('#cx').onclick = closeModal;
+    m.querySelector('#ok').onclick = () => {
+      const pick = items.filter((_, i) => m.querySelector(`[data-gi="${i}"]`).checked), save = m.querySelector('#sv').checked; if (!pick.length) return toast('No has marcado nada');
+      closeModal();
+      run(async () => {
+        for (const x of pick) {
+          let food_id = null;
+          if (save) { const k = 100 / (x.qty || 100), r1 = (v) => (v == null ? null : Math.round(v * k * 10) / 10); const d = ok(await sb.from('activo_foods').insert({ name: x.name, emoji: '🍽️', kind: 'plato', base: x.base, kcal: r1(x.kcal), prot: r1(x.prot), carbs: r1(x.carbs), sugar: r1(x.sugar), fat: r1(x.fat), satfat: r1(x.satfat), fiber: r1(x.fiber), salt: r1(x.salt), portions: [{ n: 'Como la foto', a: x.qty }] }).select().single()); food_id = d.id; }
+          ok(await sb.from('activo_log').insert({ day: ds(vday ?? today()), food_id, name: x.name, qty: x.qty, base: x.base, portion: `${f1(x.qty)} ${x.base} · Gemini`, kcal: x.kcal, prot: x.prot, carbs: x.carbs, fat: x.fat }));
+        }
+      }, `+${f1(sum(pick.map((x) => x.prot)))} g de proteína 💪`);
+    };
+  });
+}
+
 /* ---------------- Hoy ---------------- */
 const NUT = [['kcal', 'Energía', 'kcal'], ['fat', 'Grasas', 'g'], ['satfat', '  de las cuales saturadas', 'g'], ['carbs', 'Hidratos de carbono', 'g'], ['sugar', '  de los cuales azúcares', 'g'], ['fiber', 'Fibra', 'g'], ['prot', 'Proteínas', 'g'], ['salt', 'Sal', 'g']];
 const calc = (f, qty) => { const k = qty / 100; return { kcal: Math.round(+f.kcal * k), prot: Math.round(+f.prot * k * 10) / 10, carbs: Math.round(+f.carbs * k * 10) / 10, fat: Math.round(+f.fat * k * 10) / 10 }; };
@@ -88,9 +136,11 @@ function foodList() {
   const norm = (x) => x.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
   let list = q ? S.foods.filter((f) => norm(f.name + ' ' + (f.brand || '')).includes(norm(q))) : tab === 'recientes' ? recents() : S.foods.filter((f) => f.kind === tab);
   if (!q && tab === 'recientes' && !list.length) list = [...S.foods].sort((a, b) => b.uses - a.uses).slice(0, 12);
+  if (!q && tab === 'recientes' && !list.length) return '<p class="mute small">Tu base de datos está vacía. Añade productos con el código de barras, la foto de la etiqueta o a mano.</p>';
   list = q ? list.sort((a, b) => b.uses - a.uses || a.name.localeCompare(b.name)) : tab === 'recientes' ? list : list.sort((a, b) => a.name.localeCompare(b.name));
+  if (!q && (tab === 'alimento' || tab === 'plato') && !list.length) return `<p class="mute small">Aún no tienes ${tab === 'plato' ? 'platos' : 'alimentos'}. Añádelos con «A mano» o guardando lo que te calcule Gemini.</p>`;
   if (!q && tab === 'producto' && !list.length) return '<p class="mute small">Aquí salen los productos que añadas con el código de barras o con la foto de la etiqueta.</p>';
-  return list.length ? `<ul class="lst">${list.map((f) => `<li><button class="row" data-act="log" data-id="${f.id}" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:44px;padding:0;color:var(--ink)"><span style="font-size:20px">${esc(f.emoji)}</span><span style="flex:1"><b>${esc(f.name)}</b>${f.brand ? ` <span class="small mute">${esc(f.brand)}</span>` : ''}<br><span class="small mute">por 100 ${f.base}: ${f1(+f.prot)} g prot · ${Math.round(+f.kcal)} kcal</span></span></button></li>`).join('')}</ul>` : `<p class="mute small">Nada con «${esc(q)}». Añádelo con los botones de abajo.</p>`;
+  return list.length ? `<ul class="lst">${list.map((f) => `<li><button class="row" data-act="log" data-id="${f.id}" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:44px;padding:0;color:var(--ink)"><span style="font-size:20px">${esc(f.emoji)}</span><span style="flex:1"><b>${esc(f.name)}</b>${f.brand ? ` <span class="small mute">${esc(f.brand)}</span>` : ''}<br><span class="small mute">por 100 ${f.base}: ${f1(+f.prot)} g prot · ${Math.round(+f.kcal)} kcal</span></span></button><button class="x" data-act="foodDel" data-id="${f.id}" aria-label="Borrar ${esc(f.name)}" style="width:40px;min-height:40px;font-size:16px">🗑️</button></li>`).join('')}</ul>` : `<p class="mute small">Nada con «${esc(q)}». Añádelo con los botones de abajo.</p>`;
 }
 function vHoy() {
   const t = today(), vd = vday ?? t, tg = S.set.protein, tot = dayTot(vd), rows = S.log.filter((p) => p.day === ds(vd)).sort((a, b) => a.at.localeCompare(b.at));
@@ -113,7 +163,7 @@ function vHoy() {
   <section class="card"><h2>🍽️ Apuntar</h2><input class="f" id="fq" type="search" placeholder="Buscar: leche, colacao, lentejas…" value="${esc(q)}" style="margin:0 0 8px" autocomplete="off">
     ${q ? '' : `<div class="seg">${[['recientes', 'Recientes'], ['producto', 'Mis productos'], ['alimento', 'Alimentos'], ['plato', 'Platos']].map(([k, l]) => `<button data-act="tab" data-k="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>`}
     <div id="flist">${foodList()}</div>
-    <div class="chips" style="margin-top:10px"><button class="chip" data-act="scan">▦ Código de barras</button><button class="chip" data-act="ocr">📸 Foto de la etiqueta</button><button class="chip" data-act="foodNew">✏️ A mano</button><button class="chip" data-act="quick">⚡ Solo proteína</button></div>
+    <div class="chips" style="margin-top:10px"><button class="chip" data-act="scan">▦ Código de barras</button><button class="chip" data-act="ocr">📸 Foto de la etiqueta</button><button class="chip" data-act="foodNew">✏️ A mano</button><button class="chip" data-act="gemini">✨ Pegar de Gemini</button><button class="chip" data-act="quick">⚡ Solo proteína</button></div>
     <input type="file" id="camScan" accept="image/*" capture="environment" hidden><input type="file" id="camOcr" accept="image/*" capture="environment" hidden></section>
   <section class="card"><div class="row sb"><h2>⚖️ Peso</h2><button class="btn2" data-act="weight">Apuntar</button></div>
     ${last ? `<p style="margin:6px 0 0"><span class="big">${f1(+last.kg)} kg</span> <span class="small mute">el ${fdate(last.at)} a las ${hhmm(last.at)}</span></p>` : '<p class="mute">Aún no hay datos.</p>'}
@@ -313,7 +363,8 @@ function vAjustes() {
   return `<h1 class="t">Ajustes</h1><div class="grid">
   <section class="card"><h2>🎯 Tus objetivos</h2><label class="f-l">Proteína al día (g)</label><input class="f" type="number" data-set="protein" value="${S.set.protein}"><label class="f-l">Energía aproximada (kcal)</label><input class="f" type="number" data-set="kcal" value="${S.set.kcal}">
   <p class="small mute">Calculado con tu masa magra (unos 65 kg) y tu actividad: gasto de unas 2.900 kcal; con 2.500 pierdes grasa sin frenar la fuerza.</p></section>
-  <section class="card"><h2>🗂️ Tu base de datos (${S.foods.length})</h2><p class="small mute">Toca uno para editar su etiqueta o sus raciones.</p><ul class="lst">${[...S.foods].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)).map((f) => `<li><button data-act="foodEdit" data-id="${f.id}" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:40px;padding:0;color:var(--ink)">${esc(f.emoji)} ${esc(f.name)}${f.kind === 'plato' ? ' <span class="small mute">· plato</span>' : ''}</button><span class="small mute">${f1(+f.prot)} g/100 ${f.base}</span></li>`).join('')}</ul><button class="btn2" data-act="foodNew" style="margin-top:8px">➕ Nuevo alimento o plato</button></section>
+  <section class="card"><h2>🗂️ Tu base de datos (${S.foods.length})</h2><p class="small mute">Toca uno para editar su etiqueta o sus raciones.</p><ul class="lst">${[...S.foods].sort((a, b) => a.kind.localeCompare(b.kind) || a.name.localeCompare(b.name)).map((f) => `<li><button data-act="foodEdit" data-id="${f.id}" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:40px;padding:0;color:var(--ink)">${esc(f.emoji)} ${esc(f.name)}${f.kind === 'plato' ? ' <span class="small mute">· plato</span>' : ''}</button><span class="small mute">${f1(+f.prot)} g/100 ${f.base}</span><button class="x" data-act="foodDel" data-id="${f.id}" aria-label="Borrar ${esc(f.name)}" style="width:40px;min-height:40px;font-size:16px">🗑️</button></li>`).join('')}</ul><button class="btn2" data-act="foodNew" style="margin-top:8px">➕ Nuevo alimento o plato</button></section>
+  <section class="card"><h2>✨ Gemini</h2><p class="small mute">Copia estas instrucciones y pégalas en Gemini (mejor como un Gem, para no repetirlas). Después le mandas la foto o la descripción y pegas su respuesta con «✨ Pegar de Gemini».</p><button class="btn2" data-act="gemCopy">Copiar instrucciones</button></section>
   <section class="card"><h2>👤 Cuenta</h2><p class="small mute">Solo tú puedes ver estos datos: el servidor no deja leerlos a ninguna otra cuenta.</p><button class="btn2" data-act="logout">Cerrar sesión</button></section></div>`;
 }
 
@@ -328,6 +379,9 @@ function onClick(e) {
   if (a === 'dnext') { vday = Math.min(today(), (vday ?? today()) + 1); if (vday === today()) vday = null; return render(); }
   if (a === 'tab') { tab = b.dataset.k; return render(); }
   if (a === 'foodNew') return foodSheet();
+  if (a === 'gemini') return geminiSheet();
+  if (a === 'gemCopy') return navigator.clipboard.writeText(GEMINI).then(() => toast('Instrucciones copiadas: pégalas en Gemini'), () => toast('No se ha podido copiar'));
+  if (a === 'foodDel') { const f = S.foods.find((y) => y.id === id); if (!f || !confirm(`¿Borrar «${f.name}» de tu base de datos? Lo que ya apuntaste se queda.`)) return; return run(() => sb.from('activo_foods').delete().eq('id', id).then(ok), 'Borrado'); }
   if (a === 'foodEdit') return foodSheet(S.foods.find((y) => y.id === id));
   if (a === 'scan') return $('#camScan').click();
   if (a === 'ocr') return $('#camOcr').click();
