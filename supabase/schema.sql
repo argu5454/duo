@@ -272,4 +272,4 @@ alter publication supabase_realtime add table
 -- 2026-12-04: games (por turnos, solo mueve quien tiene el turno) y game_scores (récords); avisos game/game_move.
 -- 2026-12-04: memo_cards (fotos propias para Memoria, en moments/memo/).
 -- activo (/duo/activo/): activo_settings (activa la app para esa cuenta), activo_buttons, activo_protein, activo_weights,
--- activo_daysize, activo_moves. Todas solo para su dueño (RLS own_*). El gimnasio se guarda en journal_entries (kind 'gym'), igual que Pétalo.
+-- activo_daysize, activo_moves, activo_foods (base de datos de alimentos y platos con etiqueta por 100 y raciones), activo_log (lo apuntado, con los valores calculados). Todas solo para su dueño (RLS own_*). El gimnasio se guarda en journal_entries (kind 'gym'), igual que Pétalo.
