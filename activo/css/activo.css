@@ -1,4 +1,4 @@
-/* Brote · hábitos sanos en pareja (estilo kawaii, sobre la base de Pétalo) */
+/* Activo · hábitos sanos en pareja (estilo kawaii, sobre la base de Pétalo) */
 body{background-image:radial-gradient(circle at 1px 1px,rgba(244,166,192,.22) 1.5px,transparent 0);background-size:22px 22px}
 .demo{display:flex;align-items:center;gap:6px;flex-wrap:wrap;background:var(--card);border:1.5px dashed var(--pink);border-radius:18px;padding:6px 10px;margin:0 0 12px;font-size:13px;font-weight:800;color:var(--mute)}
 .demo button{min-height:32px;padding:0 12px;font-size:13px;background:var(--soft)}

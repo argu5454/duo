@@ -3,7 +3,7 @@ import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 import { compareRange, fmtCmp, CMP, CMP_ALL } from '../../js/compara.js';
 
-const VERSION = '2026.12.03-5';
+const VERSION = '2026.12.06-1';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -259,7 +259,7 @@ function vDayPage(off) {
     <div class="row sb" style="margin-top:8px"><span class="small b">Estrés</span><div class="scale">${[1, 2, 3, 4, 5].map((i) => `<button data-act="lvl" data-k="body" data-f="stress" data-v="${i}" class="${(bo.stress || 0) >= i ? '' : 'off'}" aria-label="Estrés ${i} de 5">🌀</button>`).join('')}</div></div>`)); }
   if (isOn('move')) cards.push(card('move', ds, stepper('move', 'steps', D('move').steps, 'pasos', 500, [1000, 2000, 5000], 100000, true) + (D('move').auto ? '<p class="small mute b" style="margin:6px 0 0">📲 Puestos por el atajo del iPhone. Puedes cambiarlos.</p>' : '') + targetBar('move', n)));
   if (isOn('gym')) { const gy = D('gym'); cards.push(card('gym', ds, `<div class="chips" style="margin-top:10px"><button class="chip" data-act="gymDone" data-v="1" aria-pressed="${gy.done === true}">💪 He ido</button><button class="chip" data-act="gymDone" data-v="0" aria-pressed="${gy.done === false}">Hoy descanso</button></div>
-    ${gy.done ? `<div class="emos">${['Fuerza', 'Pierna', 'Torso', 'Brazos', 'Espalda', 'Cardio', 'Clase', 'Estiramientos'].map((x) => `<button data-act="multi" data-k="gym" data-f="type" data-v="${x}" aria-pressed="${(gy.type || []).includes(x)}">${x}</button>`).join('')}</div>` : ''}${targetBar('gym', n)}`)); }
+    ${gy.done ? `<div class="emos">${['Pecho', 'Espalda', 'Tríceps', 'Bíceps', 'Cuádriceps', 'Femoral', 'Gemelos', 'Abductores', 'Aductores', 'Hombro', 'Cinta', 'Abdominales'].map((x) => `<button data-act="multi" data-k="gym" data-f="type" data-v="${x}" aria-pressed="${(gy.type || []).includes(x)}">${x}</button>`).join('')}</div>` : ''}${targetBar('gym', n)}`)); }
   if (isOn('bike')) cards.push(card('bike', ds, stepper('bike', 'km', D('bike').km, 'km', 1, [5, 10, 20], 400, true) + targetBar('bike', n)));
   if (isOn('outdoor')) cards.push(card('outdoor', ds, stepper('outdoor', 'min', D('outdoor').min, 'min', 5, [10, 20, 30], 900) + targetBar('outdoor', n)));
   if (isOn('mind')) cards.push(card('mind', ds, stepper('mind', 'min', D('mind').min, 'min', 1, [3, 5, 10], 240) + targetBar('mind', n)));

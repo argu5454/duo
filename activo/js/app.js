@@ -1,4 +1,4 @@
-// Brote · hábitos sanos en pareja. PROTOTIPO: todo se guarda solo en este navegador.
+// Activo · hábitos sanos en pareja. PROTOTIPO: todo se guarda solo en este navegador.
 // Cada uno ve su parte; lo común se mide siempre contra el objetivo propio de cada uno.
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -46,7 +46,7 @@ const protOf = (b, amt) => Math.round(b.unit === 'ud' ? b.per * amt : (b.per * a
 const amtTxt = (b, amt) => `${f1(amt)} ${UNITS[b.unit][0]}`;
 
 /* ---------------- datos (prototipo: localStorage, imitando los permisos del servidor) ---------------- */
-const KEY = 'brote.demo.v3';
+const KEY = 'activo.demo.v3';
 function seed() {
   const now = Date.now(), t = today(), db = { me: 'e', settings: { e: { onboarded: false }, g: { protein: 170, kcal: 2500 } }, meals: [], moves: [], prot: [], gsize: [], weights: [], buttons: [], petalo: [] };
   db.buttons = DEF_BUTTONS.map(([label, emoji, unit, per, amt], i) => ({ id: uid(), user_id: 'g', label, emoji, unit, per, amt, uses: 20 - i }));
@@ -120,7 +120,7 @@ function weeksWon() { let w = 0; for (let m = monday(today()) - 7; m > today() -
 let view = 'hoy', gMeal = null;
 const TABS = () => isE() ? [['hoy', '🌸', 'Hoy'], ['juntos', '💞', 'Juntos'], ['pegatinas', '🎀', 'Pegatinas'], ['ajustes', '⚙️', 'Ajustes']]
   : [['hoy', '🌱', 'Hoy'], ['progreso', '📈', 'Progreso'], ['juntos', '💞', 'Juntos'], ['eva', '💗', 'Eва'], ['ajustes', '⚙️', 'Ajustes']];
-const appSw = (c) => `<nav class="appsw ${c}" aria-label="Cambiar de app"><a href="../?demo"><span aria-hidden="true">💞</span> Dúo</a><a href="../diario/?demo"><span aria-hidden="true">🌸</span> Pétalo</a><a href="./" aria-current="page"><span aria-hidden="true">🌱</span> Brote</a></nav>`;
+const appSw = (c) => `<nav class="appsw ${c}" aria-label="Cambiar de app"><a href="../?demo"><span aria-hidden="true">💞</span> Dúo</a><a href="../diario/?demo"><span aria-hidden="true">🌸</span> Pétalo</a><a href="./" aria-current="page"><span aria-hidden="true">👟</span> Activo</a></nav>`;
 const demoBar = () => `<div class="demo">🧪 Prototipo con datos de prueba · ver como: <button data-act="as" data-u="g" aria-pressed="${!isE()}">Guille</button><button data-act="as" data-u="e" aria-pressed="${isE()}">Eва</button><button data-act="reset">Reiniciar</button></div>`;
 function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
 function render() {
@@ -398,7 +398,7 @@ function notifPreview(s = S('e')) {
   const t = today(), N = (i) => nick(t + i);
   const txt = { despertar: kind ? `¡Buenos días, ${N(0)}! ¿Café + algo rico? ☕🍓` : 'Al despertar: café + algo', media: kind ? `¿Un tentempié bonito, ${N(1)}? 🍎` : 'Media mañana', comida: kind ? `Hora de comer algo rico, ${N(2)} 🍲💗` : 'Hora de comer', merienda: kind ? `¿Meriendita, ${N(3)}? 🧁` : 'Merienda', cena: kind ? `¿Qué cenamos hoy, ${N(4)}? 🌙✨` : 'Hora de cenar', noche: kind ? `Algo calentito antes de dormir, ${N(5)} 🍪` : 'Antes de dormir' };
   const list = (s.slots || eSlots()).filter((x) => x[4]); const shown = s.notif === 'normal' ? list : list.slice(0, 2);
-  return shown.map(([k, , , time]) => `<div class="notif"><div class="ap">🌱</div><div><b>Brote</b> <small>${time}</small><div class="small">${txt[k] || '🎀'}</div></div></div>`).join('') + '<p class="small mute" style="margin:0">Si se te pasa una comida no llega ningún aviso de más.</p>';
+  return shown.map(([k, , , time]) => `<div class="notif"><div class="ap">🌱</div><div><b>Activo</b> <small>${time}</small><div class="small">${txt[k] || '🎀'}</div></div></div>`).join('') + '<p class="small mute" style="margin:0">Si se te pasa una comida no llega ningún aviso de más.</p>';
 }
 
 /* ---------------- Bienvenida de Eva ---------------- */
@@ -407,7 +407,7 @@ function vOnboarding() {
   const o = onb, N = 6, nav = (last) => `<div class="foot">${o.step > 1 ? '<button class="btn2" data-act="ob" data-d="-1">Atrás</button>' : ''}<button class="btn" data-act="ob" data-d="1">${last ? '¡Empezar! 🌱' : 'Siguiente'}</button></div>`;
   const head = (t, p) => `<div class="hello">${mascot()}<div><span class="stepn">${o.step} de ${N}</span><h1>${t}</h1>${p ? `<p class="mute b small">${p}</p>` : ''}</div></div>`;
   let body = '';
-  if (o.step === 1) body = head('¡Hola, Eва!', 'Esto es Brote: para cuidarnos un poquito, juntos. ¿Qué te gustaría sentir? Elige todas las que quieras.') + `<div class="chips">${FEEL.map(([k, e, l]) => `<button class="chip" data-act="obT" data-f="feel" data-k="${k}" aria-pressed="${o.feel.includes(k)}">${e} ${l}</button>`).join('')}</div>`;
+  if (o.step === 1) body = head('¡Hola, Eва!', 'Esto es Activo: para cuidarnos un poquito, juntos. ¿Qué te gustaría sentir? Elige todas las que quieras.') + `<div class="chips">${FEEL.map(([k, e, l]) => `<button class="chip" data-act="obT" data-f="feel" data-k="${k}" aria-pressed="${o.feel.includes(k)}">${e} ${l}</button>`).join('')}</div>`;
   if (o.step === 2) body = head('¿A qué hora te sueles levantar?', 'Para ordenar tus comidas a partir de ahí. Sin madrugones obligatorios 😴') + `<div class="chips">${[8, 9, 10, 11, 12, 13, 14].map((h) => `<button class="chip" data-act="obWake" data-h="${h}" aria-pressed="${o.wake === h}">${h}:00</button>`).join('')}</div>`;
   if (o.step === 3) { const sl = o.slots || (o.slots = defaultSlots(o.wake)); body = head('Tus comidas', 'Activa las que sueles hacer y ajusta la hora. Se puede cambiar cuando quieras.') + sl.map((s, i) => `<div class="slotrow"><input type="checkbox" data-ob="slotOn" data-i="${i}" ${s[4] ? 'checked' : ''}><span style="flex:1" class="b">${s[1]} ${esc(s[2])}</span><input class="f" type="time" data-ob="slotT" data-i="${i}" value="${s[3]}" style="margin:0"></div>`).join(''); }
   if (o.step === 4) body = head('¿Cómo te apetece moverte?', 'Te propondré planes con lo que elijas. Todo cuenta igual.') + `<div class="chips">${LIKES.map(([k, e, l]) => `<button class="chip" data-act="obT" data-f="likes" data-k="${k}" aria-pressed="${o.likes.includes(k)}">${e} ${l}</button>`).join('')}${o.extra.map((x) => `<button class="chip" aria-pressed="true" data-act="obDelX" data-k="${esc(x)}">⭐ ${esc(x)} ✕</button>`).join('')}</div>
@@ -448,7 +448,7 @@ function onClick(e) {
   if (a === 'obSet') { onb[b.dataset.f] = b.dataset.k; return render(); }
   if (a === 'ob') {
     onb.step += +b.dataset.d;
-    if (onb.step > 6) { Object.assign(S('e'), { onboarded: true, base: S('e').base ?? eActions(), feel: onb.feel, wake: onb.wake, slots: onb.slots || defaultSlots(onb.wake), likes: onb.likes, extra: onb.extra, sharePhotos: onb.sharePhotos, notif: onb.notif, tone: onb.tone }); save(); onb.step = 1; toast('¡Listo! Bienvenida a Brote 🌱'); }
+    if (onb.step > 6) { Object.assign(S('e'), { onboarded: true, base: S('e').base ?? eActions(), feel: onb.feel, wake: onb.wake, slots: onb.slots || defaultSlots(onb.wake), likes: onb.likes, extra: onb.extra, sharePhotos: onb.sharePhotos, notif: onb.notif, tone: onb.tone }); save(); onb.step = 1; toast('¡Listo! Bienvenida a Activo 👟'); }
     return render();
   }
 }
