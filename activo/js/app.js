@@ -87,7 +87,7 @@ function defaultSlots(wake) {
 }
 const eSlots = () => (S('e').slots || defaultSlots(13)).filter((s) => s[4]);
 const mealsOn = (n) => read('meals').filter((m) => m.day === ds(n));
-const careDay = (n) => mealsOn(n).length >= Math.min(3, eSlots().length);
+const careDay = (n) => mealsOn(n).filter((m) => m.slot !== 'extra').length >= Math.min(3, eSlots().length);
 const togetherOn = (n) => read('moves').some((m) => m.day === ds(n) && m.together);
 const activeOn = (u, n) => read('moves').some((m) => m.day === ds(n) && (m.user_id === u || m.together));
 const protOn = (n) => sum(read('prot').filter((p) => p.day === ds(n)).map((p) => p.g));
@@ -154,7 +154,10 @@ function vEHoy() {
   <div class="grid">
   <section class="card kawaii"><h2>🍓 Tus comidas de hoy</h2>
     ${!meals.some((m) => m.slot === 'despertar') ? `<div class="mission"><b>☕ Misión de la mañana: café + algo</b><div class="small">Idea de hoy: ${esc(idea)}. Así llegas con más energía a la comida.</div></div>` : ''}
-    ${slotHtml}<p class="small mute" style="margin:6px 0 0">Toca el corazón cuando comas 💗</p></section>
+    ${slotHtml}
+    ${meals.filter((m) => m.slot === 'extra').map((m) => { const pl = PLACES.find((p) => p[0] === m.place); return `<div class="meal done"><div class="ic">🍬</div><div class="tx"><b>Algo entre horas</b><span class="small mute">a las ${hhmm(m.at)}${pl ? ' · ' + pl[1] : ''}</span></div>${m.photo ? `<img src="${m.photo}" alt="">` : ''}<button class="tick" data-act="mealEdit" data-slot="extra" data-id="${m.id}" aria-label="Cambiar">✓</button></div>`; }).join('')}
+    <button class="btn2 btn-wide" data-act="meal" data-slot="extra">🍬 Algo entre horas</button>
+    <p class="small mute" style="margin:6px 0 0">Toca el corazón cuando comas 💗 Si picas algo fuera de tus horas, apúntalo también: cuenta igual.</p></section>
   <section class="card kawaii"><h2>👟 Moverme</h2><div class="chips">${likes.map(([k, e, l]) => `<button class="chip" data-act="move" data-k="${k}">${e} ${esc(l)}</button>`).join('')}<button class="chip" data-act="moreMoves">➕ Otra</button></div>
     ${moves.length ? `<ul class="lst">${moves.map((m) => `<li>${likeOf(m.kind)[1]} ${esc(likeOf(m.kind)[2])}${m.together ? ' · con Guille 💞' : ''}</li>`).join('')}</ul>` : '<p class="small mute" style="margin:8px 0 0">Cualquier rato cuenta igual, sola o con Guille.</p>'}</section>
   <section class="card kawaii"><h2>🌷 Tu semana</h2>
@@ -191,7 +194,7 @@ function checkSheet() {
   });
 }
 function mealSheet(slot, existing) {
-  const s = eSlots().find((x) => x[0] === slot) || [slot, '🍽️', slot];
+  const s = slot === 'extra' ? ['extra', '🍬', 'Algo entre horas'] : eSlots().find((x) => x[0] === slot) || [slot, '🍽️', slot];
   let place = existing?.place || null, photo = existing?.photo || null, color = !!existing?.color; const shared = !!S('e').sharePhotos;
   modal(`<h2>${s[1]} ${esc(s[2])}</h2><p class="small mute">¿Dónde? (si quieres decirlo)</p>
     <div class="chips" id="pl">${PLACES.map(([k, e, l]) => `<button class="chip" data-p="${k}" aria-pressed="${place === k}">${e} ${l}</button>`).join('')}</div>
@@ -368,7 +371,7 @@ function vPanelEva() {
   <div class="grid">
   ${alert ? `<div class="alert"><b>💛 ${alert}</b><div class="small">Igual es buen momento para un plan juntos: «${PLANS[t % PLANS.length]}». Mejor proponer algo rico y apetecible que preguntar por lo que ha comido.</div></div>` : ''}
   <section class="card"><h2>🌸 Comidas marcadas (7 días)</h2><div class="dots">${days.map((x) => { const c = meals.filter((m) => m.day === ds(x)).length; return `<div>${DOWS[dow(x)]}<b>${c >= n ? '🌸' : c >= 2 ? '🌷' : c ? '🌱' : '·'}</b>${c}/${n}</div>`; }).join('')}</div></section>
-  <section class="card"><h2>🏠 Dónde ha comido esta semana</h2><p>${PLACES.map(([k, e, l]) => `${e} ${l}: <b>${wk.filter((m) => m.place === k).length}</b>`).join(' · ')} · sin decir: <b>${wk.filter((m) => !m.place).length}</b></p><p class="small mute" style="margin:0">Ella solo ve su contador de comidas en casa, en positivo.</p></section>
+  <section class="card"><h2>🏠 Dónde ha comido esta semana</h2><p class="small b" style="margin:0 0 4px">🍬 Algo entre horas: ${wk.filter((m) => m.slot === 'extra').length}</p><p>${PLACES.map(([k, e, l]) => `${e} ${l}: <b>${wk.filter((m) => m.place === k).length}</b>`).join(' · ')} · sin decir: <b>${wk.filter((m) => !m.place).length}</b></p><p class="small mute" style="margin:0">Ella solo ve su contador de comidas en casa, en positivo.</p></section>
   <section class="card"><h2>⚡ Energía (de Pétalo)</h2><div class="dots">${days.map((x) => `<div>${DOWS[dow(x)]}<b>${['', '🪫', '😪', '🙂', '😊', '⚡'][en(x) || 0] || '·'}</b></div>`).join('')}</div></section>
   <section class="card"><h2>👟 Días activos y semana</h2><p>Días activos: <b>${w.eAct}</b> · días cuidados: <b>${w.care}</b>/4 · juntos: <b>${w.together}</b></p></section>
   ${photos.length ? `<section class="card"><h2>📷 Fotos que comparte</h2><div class="row">${photos.map((p) => `<img src="${p.photo}" style="width:80px;height:80px;border-radius:16px;object-fit:cover">`).join('')}</div></section>` : ''}
@@ -424,7 +427,7 @@ function onClick(e) {
   if (a === 'as') { db.me = b.dataset.u; save(); location.hash = ''; route(); return; }
   if (a === 'reset') { if (confirm('¿Borrar los datos de prueba y empezar de cero?')) { localStorage.removeItem(KEY); db = seed(); save(); onb.step = 1; route(); } return; }
   if (a === 'meal') return mealSheet(b.dataset.slot);
-  if (a === 'mealEdit') return mealSheet(b.dataset.slot, mealsOn(today()).find((m) => m.slot === b.dataset.slot));
+  if (a === 'mealEdit') return mealSheet(b.dataset.slot, b.dataset.id ? db.meals.find((m) => m.id === b.dataset.id) : mealsOn(today()).find((m) => m.slot === b.dataset.slot));
   if (a === 'move') return moveSheet(b.dataset.k);
   if (a === 'gmeal') { gMeal = b.dataset.k; return render(); }
   if (a === 'prot') return protSheet(db.buttons.find((y) => y.id === b.dataset.id));
