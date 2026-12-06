@@ -20,16 +20,22 @@ const DOWS = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 
 /* ---------------- catálogos ---------------- */
 const FEEL = [['energia', '⚡', 'Tener más energía'], ['dormir', '😴', 'Dormir mejor'], ['orden', '🍽️', 'Comer más ordenada'], ['fuerte', '💪', 'Sentirme más fuerte'], ['juntos', '👟', 'Moverme más con Guille'], ['humor', '😊', 'Estar de mejor humor']];
-const LIKES = [['andar', '🚶‍♀️', 'Andar'], ['bailar', '💃', 'Bailar'], ['estirar', '🧘‍♀️', 'Estiramientos'], ['yoga', '🌸', 'Yoga suave'], ['patinar', '🛼', 'Patinar'], ['nadar', '🏊‍♀️', 'Nadar (en verano)']];
+const LIKES = [['andar', '🚶‍♀️', 'Andar'], ['paseo', '🌳', 'Paseo por el parque'], ['recados', '🛍️', 'Recados andando'], ['escaleras', '🪜', 'Subir escaleras'], ['bailar', '💃', 'Bailar en casa'], ['baileJuego', '🎮', 'Bailar con un videojuego'], ['zumba', '🪩', 'Clase de baile'], ['estirar', '🧘‍♀️', 'Estiramientos'], ['yoga', '🌸', 'Yoga suave'], ['pilates', '🤸‍♀️', 'Pilates'], ['fuerzaCasa', '🎀', 'Fuerza suave en casa'], ['comba', '🪢', 'Comba'], ['hula', '⭕', 'Hula hoop'], ['patinar', '🛼', 'Patinar'], ['bici', '🚲', 'Bici tranquila'], ['estatica', '🚴‍♀️', 'Bici estática'], ['nadar', '🏊‍♀️', 'Nadar (en verano)'], ['padel', '🎾', 'Pádel o tenis'], ['voley', '🏐', 'Voleibol'], ['bolos', '🎳', 'Bolos'], ['roco', '🧗‍♀️', 'Rocódromo'], ['limpiar', '🧹', 'Limpiar con música'], ['perro', '🐶', 'Sacar a un perro'], ['juegos', '🕹️', 'Juegos con movimiento']];
+const likeOf = (k) => LIKES.find((l) => l[0] === k) || (S('e').extra || []).map((x) => ['x_' + x, '⭐', x]).find((l) => l[0] === k) || GMOVES.find((l) => l[0] === k) || [k, '⭐', String(k).replace(/^x_/, '')];
 const GMOVES = [['gym', '🏋️', 'Gimnasio'], ['krav', '🥋', 'Krav Magá'], ['bici', '🚴', 'Bici'], ['andar', '🚶', 'Paseo']];
 const PLACES = [['casa', '🏠', 'En casa'], ['fuera', '🍽️', 'Fuera'], ['pedido', '🛵', 'Pedido']];
-const GMEALS = [['desayuno', '☕', 'Desayuno'], ['comida', '🍲', 'Comida'], ['merienda', '🥪', 'Merienda'], ['cena', '🌙', 'Cena'], ['extra', '➕', 'Extra']];
+const GMEALS = [['cafe', '☕', 'Café'], ['desayuno', '🍳', 'Desayuno'], ['comida', '🍲', 'Comida'], ['merienda', '🥪', 'Merienda'], ['cena', '🌙', 'Cena'], ['extra', '➕', 'Extra']];
 const SIZES = [['normal', 'Normal'], ['grande', 'Grande'], ['libre', 'Libre']];
 const BREAKFAST = ['Tostada con tomate y jamón', 'Yogur con fruta y un puñado de cereales', 'Un plátano y un puñado de frutos secos', 'Tostada con aguacate y huevo', 'Colacao con galletas', 'Tostada con queso fresco y miel', 'Bizcocho casero y una pieza de fruta', 'Sándwich de pavo y queso'];
+const DEF_NICKS = 'solecito, cariño, preciosa, bonita, mi vida, cielo, corazón, reina';
+const nicks = () => (S('g').nicks || DEF_NICKS).split(',').map((x) => x.trim()).filter(Boolean);
+const nick = (i = today()) => { const l = nicks(); return l[((i % l.length) + l.length) % l.length] || 'solecito'; };
 const STICKERS = ['🍓', '🎀', '🌷', '🧁', '🐣', '☁️', '⭐', '🍡', '🌈', '🫧', '🍮', '🐰', '🌸', '🍑', '🦋', '🐱', '🍒', '🌼', '🐻', '🍰', '🐥', '💐', '🌙', '🍬', '🐹', '🫶', '🐼', '🧸', '🌟', '🍩'];
 const LOVE = ['Cuidarte también es quererte 💗', '¡Bien hecho! Tu cuerpo te lo agradece 🌷', 'Paso a pasito, así se hace ✨', 'Hoy te has cuidado, eso cuenta mucho 🎀', 'Más energía a la vista ⚡', '¡Otra para la colección! 🧸', 'Eres constante y se nota 🌈', 'Un mimo para ti 🍓'];
+const DINNERS = ['Hamburguesa casera con patatas al horno', 'Pizza casera con lo que haya en la nevera', 'Tortilla de patata con ensalada', 'Pollo al horno con verduras', 'Wok de pollo y verduras con arroz', 'Crema de calabaza y huevo a la plancha', 'Salmón con patata y brócoli', 'Fajitas o burritos caseros', 'Sopa de fideos con pollo', 'Pasta con atún y tomate', 'Lentejas con verduras', 'Huevos rotos con jamón y pimientos', 'Sándwich caliente de pavo y queso con fruta', 'Merluza en salsa verde con arroz', 'Poke casero de arroz, salmón y aguacate', 'Revuelto de setas y gambas con pan tostado'];
 const PLANS = ['Cena casera juntos con peli y manta', 'Paseo largo por el Espolón y chocolate caliente', 'Cocinar juntos una receta nueva', 'Tarde de bailar en casa con vuestra lista', 'Brunch el domingo en un sitio bonito'];
-const DEF_BUTTONS = [['Pechuga de pollo (150 g)', 35, '🍗'], ['2 huevos', 12, '🥚'], ['Lata de atún', 20, '🐟'], ['Yogur proteico', 15, '🥛'], ['Batido de proteína', 25, '🥤'], ['Plato de lentejas', 18, '🍲'], ['Filete de ternera', 30, '🥩'], ['Salmón o merluza', 28, '🐠'], ['Jamón (60 g)', 18, '🥓'], ['Queso fresco batido', 12, '🧀'], ['Vaso de leche', 7, '🥛'], ['Bocadillo de pavo', 20, '🥪']];
+const COFFEE = [['Café con leche', 6, '☕'], ['Cortado', 3, '☕'], ['Café solo', 0, '☕'], ['Colacao', 8, '🍫']];
+const DEF_BUTTONS = [...COFFEE, ['Pechuga de pollo (150 g)', 35, '🍗'], ['2 huevos', 12, '🥚'], ['Lata de atún', 20, '🐟'], ['Yogur proteico', 15, '🥛'], ['Batido de proteína', 25, '🥤'], ['Plato de lentejas', 18, '🍲'], ['Filete de ternera', 30, '🥩'], ['Salmón o merluza', 28, '🐠'], ['Jamón (60 g)', 18, '🥓'], ['Queso fresco batido', 12, '🧀'], ['Vaso de leche', 7, '🥛'], ['Bocadillo de pavo', 20, '🥪']];
 
 /* ---------------- datos (prototipo: localStorage, imitando los permisos del servidor) ---------------- */
 const KEY = 'brote.demo.v1';
@@ -51,6 +57,7 @@ function seed() {
   return db;
 }
 let db; try { db = JSON.parse(localStorage.getItem(KEY)); } catch {} if (!db) { db = seed(); save(); }
+if (!db.buttons.some((b) => /caf/i.test(b.label))) { COFFEE.forEach(([label, g, emoji]) => db.buttons.push({ id: uid(), user_id: 'g', label, g, emoji, uses: 50 })); save(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('El navegador no deja guardar más (prueba con fotos más pequeñas)'); } }
 const ME = () => db.me;
 const isE = () => ME() === 'e';
@@ -86,7 +93,8 @@ function weekStats(n = today()) {
   const ePct = (Math.min(care / 4, 1) + Math.min(eAct / 3, 1)) / 2, gPct = (Math.min(pDays / 5, 1) + Math.min(gAct / 5, 1)) / 2;
   const bar = Math.min(100, Math.round(((ePct + gPct) / 2) * 80 + together * 10));
   const home = db.meals.filter((m) => m.user_id === 'e' && m.place === 'casa' && d.map(ds).includes(m.day)).length;
-  return { care, eAct, gAct, pDays, together, ePct, gPct, bar, home };
+  const colors = db.meals.filter((m) => m.user_id === 'e' && m.color && d.map(ds).includes(m.day)).length;
+  return { colors, care, eAct, gAct, pDays, together, ePct, gPct, bar, home };
 }
 const eActions = () => db.meals.filter((m) => m.user_id === 'e').length + db.moves.filter((m) => m.user_id === 'e').length;
 const stickersOwned = () => Math.max(0, Math.min(STICKERS.length, Math.floor((eActions() - (S('e').base || 0)) / 3)));
@@ -115,7 +123,7 @@ const mascot = (mood = 'happy') => `<svg viewBox="0 0 100 100" aria-hidden="true
 function greeting() {
   const h = new Date().getHours(), kind = S('e').tone !== 'neutro';
   const t = h < 6 ? 'Buenas noches' : h < 14 ? 'Buenos días' : h < 21 ? 'Buenas tardes' : 'Buenas noches';
-  return kind ? `${t}, solecito` : t;
+  return kind ? `${t}, ${nick()}` : t;
 }
 function vEHoy() {
   const t = today(), meals = mealsOn(t), w = weekStats();
@@ -125,17 +133,18 @@ function vEHoy() {
   }).join('');
   const idea = BREAKFAST[t % BREAKFAST.length];
   const moves = read('moves').filter((m) => m.day === ds(t) && (m.user_id === 'e' || m.together));
-  const likes = (S('e').likes || ['andar', 'bailar']).map((k) => LIKES.find((l) => l[0] === k) || [k, '⭐', k]);
+  const likes = [...(S('e').likes || ['andar', 'bailar']), ...(S('e').extra || []).map((x) => 'x_' + x)].map(likeOf);
   return `<div class="hello">${mascot()}<div><h1>${greeting()}</h1><p class="mute b small">Hoy vamos a cuidarte un poquito 🌱</p></div></div>
   <div class="grid">
   <section class="card kawaii"><h2>🍓 Tus comidas de hoy</h2>
     ${!meals.some((m) => m.slot === 'despertar') ? `<div class="mission"><b>☕ Misión de la mañana: café + algo</b><div class="small">Idea de hoy: ${esc(idea)}. Así llegas con más energía a la comida.</div></div>` : ''}
-    ${slotHtml}<p class="small mute" style="margin:6px 0 0">Toca el corazón cuando comas. La foto es opcional y solo la ves tú.</p></section>
-  <section class="card kawaii"><h2>👟 Moverme</h2><div class="chips">${likes.map(([k, e, l]) => `<button class="chip" data-act="move" data-k="${k}">${e} ${esc(l)}</button>`).join('')}</div>
-    ${moves.length ? `<ul class="lst">${moves.map((m) => `<li>${(LIKES.find((l) => l[0] === m.kind) || GMOVES.find((l) => l[0] === m.kind) || ['', '⭐'])[1]} ${esc((LIKES.find((l) => l[0] === m.kind) || GMOVES.find((l) => l[0] === m.kind) || [0, 0, m.kind])[2])}${m.together ? ' · con Guille 💞' : ''}</li>`).join('')}</ul>` : '<p class="small mute" style="margin:8px 0 0">Cualquier rato cuenta igual, sola o con Guille.</p>'}</section>
+    ${slotHtml}<p class="small mute" style="margin:6px 0 0">Toca el corazón cuando comas 💗</p></section>
+  <section class="card kawaii"><h2>👟 Moverme</h2><div class="chips">${likes.map(([k, e, l]) => `<button class="chip" data-act="move" data-k="${k}">${e} ${esc(l)}</button>`).join('')}<button class="chip" data-act="moreMoves">➕ Otra</button></div>
+    ${moves.length ? `<ul class="lst">${moves.map((m) => `<li>${likeOf(m.kind)[1]} ${esc(likeOf(m.kind)[2])}${m.together ? ' · con Guille 💞' : ''}</li>`).join('')}</ul>` : '<p class="small mute" style="margin:8px 0 0">Cualquier rato cuenta igual, sola o con Guille.</p>'}</section>
   <section class="card kawaii"><h2>🌷 Tu semana</h2>
     <div class="small b mute">Días que te has cuidado (tu meta: 4)</div><div class="flowers">${weekDaysAll().map((n) => `<span class="${careDay(n) ? 'on' : ''}" title="${DOWS[dow(n)]}">🌸</span>`).join('')}</div>
     <div class="row sb" style="margin-top:10px"><span class="b">🏠 Comidas de casa esta semana</span><span class="big">${w.home}</span></div>
+    <div class="row sb"><span class="b">🌈 Comidas con color</span><span class="big">${w.colors}</span></div>
     <div class="row sb"><span class="b">🏆 Semanas ganadas</span><span class="big">${weeksWon()}</span></div>
     <div class="small b mute" style="margin-top:8px">💞 Barra de pareja</div><div class="bar"><i style="width:${w.bar}%"></i></div></section>
   <section class="card kawaii"><h2>🎀 Pegatinas</h2><p class="small">Llevas <b>${stickersOwned()}</b> de ${STICKERS.length}. ${toNext()} ${toNext() === 1 ? 'cuidado más' : 'cuidados más'} para la siguiente 🎁</p><a class="btn2" href="#pegatinas" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;text-decoration:none">Ver álbum</a></section>
@@ -145,26 +154,26 @@ const weekDaysAll = () => { const m = monday(today()); return [0, 1, 2, 3, 4, 5,
 
 function mealSheet(slot, existing) {
   const s = eSlots().find((x) => x[0] === slot) || [slot, '🍽️', slot];
-  let place = existing?.place || null, photo = existing?.photo || null, shared = existing?.shared ?? !!S('e').sharePhotos;
+  let place = existing?.place || null, photo = existing?.photo || null, color = !!existing?.color; const shared = !!S('e').sharePhotos;
   modal(`<h2>${s[1]} ${esc(s[2])}</h2><p class="small mute">¿Dónde? (si quieres decirlo)</p>
     <div class="chips" id="pl">${PLACES.map(([k, e, l]) => `<button class="chip" data-p="${k}" aria-pressed="${place === k}">${e} ${l}</button>`).join('')}</div>
+    <p class="small mute" style="margin:12px 0 4px">¿Llevaba algo de color? (si te apetece)</p><button class="chip" id="col" aria-pressed="${color}">🌈 Fruta o verdura</button>
     <label class="f-l">Foto (opcional)</label><input type="file" accept="image/*" id="ph" class="f"><div id="phv">${photo ? `<img src="${photo}" style="width:90px;border-radius:16px;margin-top:8px">` : ''}</div>
-    <label class="row small b" style="margin-top:10px"><input type="checkbox" id="sh" ${shared ? 'checked' : ''}> Enseñarle esta foto a Guille</label>
     <div class="foot">${existing ? '<button class="danger" id="del">Quitar</button>' : ''}<button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">${existing ? 'Guardar' : 'Hecho ♡'}</button></div>`, (m) => {
     m.querySelectorAll('#pl button').forEach((b) => (b.onclick = () => { place = place === b.dataset.p ? null : b.dataset.p; m.querySelectorAll('#pl button').forEach((x) => x.setAttribute('aria-pressed', x.dataset.p === place)); }));
     m.querySelector('#ph').onchange = async (e) => { const f = e.target.files[0]; if (!f) return; photo = await shrink(f); m.querySelector('#phv').innerHTML = `<img src="${photo}" style="width:90px;border-radius:16px;margin-top:8px">`; };
+    m.querySelector('#col').onclick = (e) => { color = !color; e.currentTarget.setAttribute('aria-pressed', color); };
     m.querySelector('#cx').onclick = closeModal;
     if (existing) m.querySelector('#del').onclick = () => { db.meals = db.meals.filter((x) => x.id !== existing.id); save(); closeModal(); render(); };
     m.querySelector('#ok').onclick = () => {
-      shared = m.querySelector('#sh').checked;
-      if (existing) Object.assign(db.meals.find((x) => x.id === existing.id), { place, photo, shared });
-      else db.meals.push({ id: uid(), user_id: 'e', day: ds(today()), slot, place, photo, shared, at: new Date().toISOString() });
+      if (existing) Object.assign(db.meals.find((x) => x.id === existing.id), { place, photo, shared, color });
+      else db.meals.push({ id: uid(), user_id: 'e', day: ds(today()), slot, place, photo, shared, color, at: new Date().toISOString() });
       save(); closeModal(); afterCare();
     };
   });
 }
 function moveSheet(k) {
-  const l = LIKES.find((x) => x[0] === k) || GMOVES.find((x) => x[0] === k) || [k, '⭐', k];
+  const l = likeOf(k);
   modal(`<h2>${l[1]} ${esc(l[2])}</h2><p>¿Lo has hecho con ${isE() ? 'Guille' : 'Eва'}?</p><div class="foot"><button class="btn2" id="solo">${isE() ? 'Sola' : 'Solo'}</button><button class="btn" id="jun">Juntos 💞</button></div>`, (m) => {
     const go = (together) => { db.moves.push({ id: uid(), user_id: ME(), day: ds(today()), kind: k, together, at: new Date().toISOString() }); save(); closeModal(); if (isE()) afterCare(); else { render(); toast(together ? '¡Juntos cuenta doble en la barra! 💞' : 'Apuntado 💪'); } };
     m.querySelector('#solo').onclick = () => go(false); m.querySelector('#jun').onclick = () => go(true);
@@ -262,8 +271,10 @@ function vJuntos() {
   <section class="card"><h2>🎯 Cada uno con lo suyo</h2>
     <div class="pct"><span class="who">Eва</span><div class="bar"><i style="width:${Math.round(w.ePct * 100)}%"></i></div><b>${Math.round(w.ePct * 100)} %</b></div>
     <div class="pct"><span class="who">Guille</span><div class="bar"><i style="width:${Math.round(w.gPct * 100)}%"></i></div><b>${Math.round(w.gPct * 100)} %</b></div></section>
-  <section class="card"><h2>👟 Esta semana juntos</h2>${tog.length ? `<ul class="lst">${tog.map((m) => `<li>${(LIKES.find((l) => l[0] === m.kind) || GMOVES.find((l) => l[0] === m.kind) || ['', '⭐', m.kind])[1]} ${esc((LIKES.find((l) => l[0] === m.kind) || GMOVES.find((l) => l[0] === m.kind) || [0, 0, m.kind])[2])} · ${DOWS[dow(dsN(m.day))]}</li>`).join('')}</ul>` : '<p class="mute">Aún nada esta semana. ¿Un paseo después de comer?</p>'}
+  <section class="card"><h2>👟 Esta semana juntos</h2>${tog.length ? `<ul class="lst">${tog.map((m) => `<li>${likeOf(m.kind)[1]} ${esc(likeOf(m.kind)[2])} · ${DOWS[dow(dsN(m.day))]}</li>`).join('')}</ul>` : '<p class="mute">Aún nada esta semana. ¿Un paseo después de comer?</p>'}
     <button class="btn btn-wide" style="margin-top:10px" data-act="move" data-k="andar">🚶 Hemos ido a andar juntos</button><button class="btn2 btn-wide" style="margin-top:8px" data-act="move" data-k="bailar">💃 Hemos bailado juntos</button></section>
+  <section class="card kawaii"><h2>🍳 Cenas de casa de la semana</h2><p class="small mute">Lo que decidáis cenar en casa, entre los dos. Toca 🎲 para una idea.</p>
+    ${weekDaysAll().map((n) => `<div class="slotrow"><b style="width:28px">${DOWS[dow(n)]}</b><input class="f" style="margin:0;flex:1" data-menu="${ds(n)}" value="${esc((db.menu || {})[ds(n)] || '')}" placeholder="${n < today() ? '' : 'Sin decidir'}"><button class="x" data-act="dice" data-d="${ds(n)}" aria-label="Idea">🎲</button></div>`).join('')}</section>
   <section class="card"><h2>💧 Agua (de Pétalo, últimos 7 días)</h2><div class="pct"><span class="who">Eва</span><div class="bar blue"><i style="width:${(water('e') || 0) / 8 * 100}%"></i></div><b>${f1(water('e') || 0)}</b></div><div class="pct"><span class="who">Guille</span><div class="bar blue"><i style="width:${(water('g') || 0) / 8 * 100}%"></i></div><b>${f1(water('g') || 0)}</b></div><p class="small mute" style="margin:0">Vasos al día de media.</p></section>
   </div>`;
 }
@@ -284,7 +295,7 @@ function vPanelEva() {
   <section class="card"><h2>🏠 Dónde ha comido esta semana</h2><p>${PLACES.map(([k, e, l]) => `${e} ${l}: <b>${wk.filter((m) => m.place === k).length}</b>`).join(' · ')} · sin decir: <b>${wk.filter((m) => !m.place).length}</b></p><p class="small mute" style="margin:0">Ella solo ve su contador de comidas en casa, en positivo.</p></section>
   <section class="card"><h2>⚡ Energía (de Pétalo)</h2><div class="dots">${days.map((x) => `<div>${DOWS[dow(x)]}<b>${['', '🪫', '😪', '🙂', '😊', '⚡'][en(x) || 0] || '·'}</b></div>`).join('')}</div></section>
   <section class="card"><h2>👟 Días activos y semana</h2><p>Días activos: <b>${w.eAct}</b> · días cuidados: <b>${w.care}</b>/4 · juntos: <b>${w.together}</b></p></section>
-  ${photos.length ? `<section class="card"><h2>📷 Fotos que ha querido enseñarte</h2><div class="row">${photos.map((p) => `<img src="${p.photo}" style="width:80px;height:80px;border-radius:16px;object-fit:cover">`).join('')}</div></section>` : ''}
+  ${photos.length ? `<section class="card"><h2>📷 Fotos que comparte</h2><div class="row">${photos.map((p) => `<img src="${p.photo}" style="width:80px;height:80px;border-radius:16px;object-fit:cover">`).join('')}</div></section>` : ''}
   </div>`;
 }
 
@@ -294,26 +305,28 @@ function vAjustes() {
     const s = S('e');
     return `<h1 class="hand" style="font-size:38px;color:var(--pinkInk)">Ajustes</h1><div class="grid">
     <section class="card"><h2>🔔 Así te llegarán los avisos</h2>${notifPreview()}</section>
-    <section class="card"><h2>👀 Qué ve Guille</h2>${seesText()}<label class="row b" style="margin-top:8px"><input type="checkbox" data-set="sharePhotos" ${s.sharePhotos ? 'checked' : ''}> Enseñarle mis fotos de comida por defecto</label></section>
+    <section class="card"><h2>👀 Qué ve Guille</h2>${seesText()}<label class="row b" style="margin-top:8px"><input type="checkbox" data-set="sharePhotos" ${s.sharePhotos ? 'checked' : ''}> Compartir mis fotos con Guille</label></section>
     <section class="card"><h2>🌱 Volver a empezar la configuración</h2><button class="btn2" data-act="reonb">Repetir bienvenida</button></section></div>`;
   }
   const s = S('g');
   return `<h1 class="hand" style="font-size:38px;color:var(--pinkInk)">Ajustes</h1><div class="grid">
   <section class="card"><h2>🎯 Tus objetivos</h2><label class="f-l">Proteína al día (g)</label><input class="f" type="number" data-set="protein" value="${s.protein || 170}"><label class="f-l">Energía aproximada (kcal)</label><input class="f" type="number" data-set="kcal" value="${s.kcal || 2500}">
   <p class="small mute">Calculado con tu masa magra (unos 65 kg) y tu actividad: gasto de unas 2.900 kcal; con 2.500 pierdes grasa sin frenar la fuerza.</p></section>
+  <section class="card"><h2>💌 Apodos para los avisos de Eва</h2><p class="small mute">Separados por comas. Cada aviso usa uno distinto.</p><input class="f" data-set="nicks" data-text="1" value="${esc(s.nicks || DEF_NICKS)}"></section>
   <section class="card"><h2>🔘 Tus botones de proteína</h2><ul class="lst">${read('buttons').map((b) => `<li><span style="flex:1">${b.emoji} ${esc(b.label)}</span><b>${b.g} g</b><button class="x" data-act="delBtn" data-id="${b.id}" aria-label="Quitar">✕</button></li>`).join('')}</ul><button class="btn2" data-act="newBtn" style="margin-top:8px">➕ Nuevo botón</button></section></div>`;
 }
-const seesText = () => `<ul class="small" style="margin:0;padding-left:18px"><li>Que has marcado una comida y dónde (si lo dices).</li><li>Tus días activos y la barra de pareja.</li><li>Tu energía de Pétalo, si la compartes allí.</li><li>Tus fotos <b>solo si eliges enseñárselas</b>.</li></ul>`;
+const seesText = () => `<ul class="small" style="margin:0;padding-left:18px"><li>Tus corazones del día y dónde (si lo dices).</li><li>Tus días activos y la barra de pareja.</li><li>Tu energía de Pétalo, si la compartes allí.</li><li>Tus fotos, solo si eliges compartirlas.</li></ul>`;
 function notifPreview(s = S('e')) {
   if (s.notif === 'ninguno') return '<p class="mute">Sin avisos. Puedes activarlos cuando quieras.</p>';
   const kind = s.tone !== 'neutro';
-  const txt = { despertar: kind ? '¡Buenos días, solecito! ¿Café + algo rico? ☕🍓' : 'Al despertar: café + algo', media: kind ? '¿Un tentempié bonito? 🍎' : 'Media mañana', comida: kind ? 'Hora de comer algo rico 🍲💗' : 'Hora de comer', merienda: kind ? '¿Meriendita? 🧁' : 'Merienda', cena: kind ? '¿Qué cenamos hoy? 🌙✨' : 'Hora de cenar', noche: kind ? 'Algo calentito antes de dormir 🍪' : 'Antes de dormir' };
+  const t = today(), N = (i) => nick(t + i);
+  const txt = { despertar: kind ? `¡Buenos días, ${N(0)}! ¿Café + algo rico? ☕🍓` : 'Al despertar: café + algo', media: kind ? `¿Un tentempié bonito, ${N(1)}? 🍎` : 'Media mañana', comida: kind ? `Hora de comer algo rico, ${N(2)} 🍲💗` : 'Hora de comer', merienda: kind ? `¿Meriendita, ${N(3)}? 🧁` : 'Merienda', cena: kind ? `¿Qué cenamos hoy, ${N(4)}? 🌙✨` : 'Hora de cenar', noche: kind ? `Algo calentito antes de dormir, ${N(5)} 🍪` : 'Antes de dormir' };
   const list = (s.slots || eSlots()).filter((x) => x[4]); const shown = s.notif === 'normal' ? list : list.slice(0, 2);
   return shown.map(([k, , , time]) => `<div class="notif"><div class="ap">🌱</div><div><b>Brote</b> <small>${time}</small><div class="small">${txt[k] || '🎀'}</div></div></div>`).join('') + '<p class="small mute" style="margin:0">Si se te pasa una comida no llega ningún aviso de más.</p>';
 }
 
 /* ---------------- Bienvenida de Eva ---------------- */
-let onb = { step: 1, feel: [], wake: 13, slots: null, likes: ['andar', 'bailar'], extra: [], sharePhotos: false, notif: 'pocos', tone: 'carinoso' };
+let onb = { extra: [], step: 1, feel: [], wake: 13, slots: null, likes: ['andar', 'bailar'], extra: [], sharePhotos: false, notif: 'pocos', tone: 'carinoso' };
 function vOnboarding() {
   const o = onb, N = 6, nav = (last) => `<div class="foot">${o.step > 1 ? '<button class="btn2" data-act="ob" data-d="-1">Atrás</button>' : ''}<button class="btn" data-act="ob" data-d="1">${last ? '¡Empezar! 🌱' : 'Siguiente'}</button></div>`;
   const head = (t, p) => `<div class="hello">${mascot()}<div><span class="stepn">${o.step} de ${N}</span><h1>${t}</h1>${p ? `<p class="mute b small">${p}</p>` : ''}</div></div>`;
@@ -321,8 +334,9 @@ function vOnboarding() {
   if (o.step === 1) body = head('¡Hola, Eва!', 'Esto es Brote: para cuidarnos un poquito, juntos. ¿Qué te gustaría sentir? Elige todas las que quieras.') + `<div class="chips">${FEEL.map(([k, e, l]) => `<button class="chip" data-act="obT" data-f="feel" data-k="${k}" aria-pressed="${o.feel.includes(k)}">${e} ${l}</button>`).join('')}</div>`;
   if (o.step === 2) body = head('¿A qué hora te sueles levantar?', 'Para ordenar tus comidas a partir de ahí. Sin madrugones obligatorios 😴') + `<div class="chips">${[8, 9, 10, 11, 12, 13, 14].map((h) => `<button class="chip" data-act="obWake" data-h="${h}" aria-pressed="${o.wake === h}">${h}:00</button>`).join('')}</div>`;
   if (o.step === 3) { const sl = o.slots || (o.slots = defaultSlots(o.wake)); body = head('Tus comidas', 'Activa las que sueles hacer y ajusta la hora. Se puede cambiar cuando quieras.') + sl.map((s, i) => `<div class="slotrow"><input type="checkbox" data-ob="slotOn" data-i="${i}" ${s[4] ? 'checked' : ''}><span style="flex:1" class="b">${s[1]} ${esc(s[2])}</span><input class="f" type="time" data-ob="slotT" data-i="${i}" value="${s[3]}" style="margin:0"></div>`).join(''); }
-  if (o.step === 4) body = head('¿Cómo te apetece moverte?', 'Te propondré planes con lo que elijas. Todo cuenta igual.') + `<div class="chips">${LIKES.map(([k, e, l]) => `<button class="chip" data-act="obT" data-f="likes" data-k="${k}" aria-pressed="${o.likes.includes(k)}">${e} ${l}</button>`).join('')}</div>`;
-  if (o.step === 5) body = head('Lo que ve Guille', 'Para que esté claro desde el principio.') + `<section class="card">${seesText()}<label class="row b" style="margin-top:10px"><input type="checkbox" data-ob="share" ${o.sharePhotos ? 'checked' : ''}> Enseñarle mis fotos de comida por defecto</label><p class="small mute" style="margin:6px 0 0">Si no lo marcas, tus fotos son solo tuyas. Puedes enseñar una suelta cuando quieras.</p></section>`;
+  if (o.step === 4) body = head('¿Cómo te apetece moverte?', 'Te propondré planes con lo que elijas. Todo cuenta igual.') + `<div class="chips">${LIKES.map(([k, e, l]) => `<button class="chip" data-act="obT" data-f="likes" data-k="${k}" aria-pressed="${o.likes.includes(k)}">${e} ${l}</button>`).join('')}${o.extra.map((x) => `<button class="chip" aria-pressed="true" data-act="obDelX" data-k="${esc(x)}">⭐ ${esc(x)} ✕</button>`).join('')}</div>
+    <div class="row" style="margin-top:10px"><input class="f" id="obX" placeholder="Añadir otra (p. ej. patinaje sobre hielo)" style="flex:1;margin:0"><button class="btn2" data-act="obAddX">Añadir</button></div>`;
+  if (o.step === 5) body = head('Lo que ve Guille', 'Para que esté claro desde el principio.') + `<section class="card">${seesText()}<label class="row b" style="margin-top:10px"><input type="checkbox" data-ob="share" ${o.sharePhotos ? 'checked' : ''}> Compartir mis fotos con Guille</label><p class="small mute" style="margin:6px 0 0">Si no lo marcas, tus fotos son solo tuyas. Puedes cambiarlo en Ajustes.</p></section>`;
   if (o.step === 6) body = head('Tus avisos', 'Pocos y bonitos.') + `<div class="small b mute">¿Cuántos?</div><div class="seg">${[['ninguno', 'Ninguno'], ['pocos', 'Pocos'], ['normal', 'Uno por comida']].map(([k, l]) => `<button data-act="obSet" data-f="notif" data-k="${k}" aria-pressed="${o.notif === k}">${l}</button>`).join('')}</div>
     <div class="small b mute">Tono</div><div class="seg">${[['carinoso', 'Cariñoso 🎀'], ['neutro', 'Neutro']].map(([k, l]) => `<button data-act="obSet" data-f="tone" data-k="${k}" aria-pressed="${o.tone === k}">${l}</button>`).join('')}</div>${notifPreview({ ...o, slots: o.slots })}`;
   return `<div class="onb card kawaii">${body}${nav(o.step === N)}</div>`;
@@ -347,10 +361,17 @@ function onClick(e) {
   if (a === 'reonb') { S('e').onboarded = false; onb = { ...onb, step: 1 }; save(); return render(); }
   if (a === 'obT') { const l = onb[b.dataset.f], k = b.dataset.k; onb[b.dataset.f] = l.includes(k) ? l.filter((x) => x !== k) : [...l, k]; return render(); }
   if (a === 'obWake') { onb.wake = +b.dataset.h; onb.slots = null; return render(); }
+  if (a === 'obAddX') { const v = ($('#obX').value || '').trim(); if (v && !onb.extra.includes(v)) onb.extra.push(v); return render(); }
+  if (a === 'obDelX') { onb.extra = onb.extra.filter((x) => x !== b.dataset.k); return render(); }
+  if (a === 'moreMoves') return modal(`<h2>👟 Más formas de moverte</h2><div class="chips">${LIKES.filter((l) => !(S('e').likes || []).includes(l[0])).map(([k, e, l]) => `<button class="chip" data-act="addLike" data-k="${k}">${e} ${l}</button>`).join('')}</div><div class="row" style="margin-top:10px"><input class="f" id="nx" placeholder="O escribe la tuya" style="flex:1;margin:0"><button class="btn2" data-act="addX">Añadir</button></div><div class="foot"><button class="btn" data-act="closeM">Listo</button></div>`);
+  if (a === 'addLike') { S('e').likes = [...(S('e').likes || []), b.dataset.k]; save(); closeModal(); render(); return moveSheet(b.dataset.k); }
+  if (a === 'addX') { const v = ($('#nx').value || '').trim(); if (!v) return; S('e').extra = [...(S('e').extra || []), v]; save(); closeModal(); render(); return moveSheet('x_' + v); }
+  if (a === 'dice') { db.menu = db.menu || {}; db.menu[b.dataset.d] = DINNERS[Math.floor(Math.random() * DINNERS.length)]; save(); return render(); }
+  if (a === 'closeM') return closeModal();
   if (a === 'obSet') { onb[b.dataset.f] = b.dataset.k; return render(); }
   if (a === 'ob') {
     onb.step += +b.dataset.d;
-    if (onb.step > 6) { Object.assign(S('e'), { onboarded: true, base: S('e').base ?? eActions(), feel: onb.feel, wake: onb.wake, slots: onb.slots || defaultSlots(onb.wake), likes: onb.likes, sharePhotos: onb.sharePhotos, notif: onb.notif, tone: onb.tone }); save(); onb.step = 1; toast('¡Listo! Bienvenida a Brote 🌱'); }
+    if (onb.step > 6) { Object.assign(S('e'), { onboarded: true, base: S('e').base ?? eActions(), feel: onb.feel, wake: onb.wake, slots: onb.slots || defaultSlots(onb.wake), likes: onb.likes, extra: onb.extra, sharePhotos: onb.sharePhotos, notif: onb.notif, tone: onb.tone }); save(); onb.step = 1; toast('¡Listo! Bienvenida a Brote 🌱'); }
     return render();
   }
 }
@@ -359,7 +380,8 @@ function onChange(e) {
   if (t.dataset.ob === 'slotOn') { onb.slots[+t.dataset.i][4] = t.checked; return; }
   if (t.dataset.ob === 'slotT') { onb.slots[+t.dataset.i][3] = t.value; return; }
   if (t.dataset.ob === 'share') { onb.sharePhotos = t.checked; return; }
-  if (t.dataset.set) { const u = ME(); S(u)[t.dataset.set] = t.type === 'checkbox' ? t.checked : +t.value; save(); toast('Guardado'); }
+  if (t.dataset.menu) { db.menu = db.menu || {}; db.menu[t.dataset.menu] = t.value.trim(); save(); toast('Apuntado 🍳'); return; }
+  if (t.dataset.set) { const u = ME(); S(u)[t.dataset.set] = t.type === 'checkbox' ? t.checked : t.dataset.text ? t.value : +t.value; save(); toast('Guardado'); }
 }
 
 /* ---------------- utilidades de interfaz ---------------- */
