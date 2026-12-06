@@ -33,12 +33,17 @@ const nick = (i = today()) => { const l = nicks(); return l[((i % l.length) + l.
 const STICKERS = ['🍓', '🎀', '🌷', '🧁', '🐣', '☁️', '⭐', '🍡', '🌈', '🫧', '🍮', '🐰', '🌸', '🍑', '🦋', '🐱', '🍒', '🌼', '🐻', '🍰', '🐥', '💐', '🌙', '🍬', '🐹', '🫶', '🐼', '🧸', '🌟', '🍩'];
 const LOVE = ['Cuidarte también es quererte 💗', '¡Bien hecho! Tu cuerpo te lo agradece 🌷', 'Paso a pasito, así se hace ✨', 'Hoy te has cuidado, eso cuenta mucho 🎀', 'Más energía a la vista ⚡', '¡Otra para la colección! 🧸', 'Eres constante y se nota 🌈', 'Un mimo para ti 🍓'];
 const DINNERS = ['Hamburguesa casera con patatas al horno', 'Pizza casera con lo que haya en la nevera', 'Tortilla de patata con ensalada', 'Pollo al horno con verduras', 'Wok de pollo y verduras con arroz', 'Crema de calabaza y huevo a la plancha', 'Salmón con patata y brócoli', 'Fajitas o burritos caseros', 'Sopa de fideos con pollo', 'Pasta con atún y tomate', 'Lentejas con verduras', 'Huevos rotos con jamón y pimientos', 'Sándwich caliente de pavo y queso con fruta', 'Merluza en salsa verde con arroz', 'Poke casero de arroz, salmón y aguacate', 'Revuelto de setas y gambas con pan tostado'];
+const WALKS = ['andar', 'paseo', 'recados', 'perro'];
+const CAMINO = [[0, 'Burgos', 'Salís de casa 🏠'], [21, 'Hornillos del Camino', 'Primer pueblecito del Camino'], [40, 'Castrojeriz', 'Con su castillo en lo alto 🏰'], [64, 'Frómista', 'Una iglesia románica preciosa'], [83, 'Carrión de los Condes', '¡Ya en tierra de Palencia!'], [123, 'Sahagún', 'Mitad de la meseta'], [180, 'León', '¡León! La catedral de las vidrieras ✨'], [228, 'Astorga', 'Tierra de mantecadas 🧁'], [282, 'Ponferrada', 'El castillo templario 🛡️'], [332, 'O Cebreiro', '¡Galicia! Lo más alto del Camino ⛰️'], [377, 'Sarria', 'Donde empiezan los últimos 100 km'], [400, 'Portomarín', 'El pueblo junto al embalse'], [452, 'Melide', 'Parada obligada: pulpo 🐙'], [494, 'Santiago de Compostela', '¡Lo habéis conseguido! 🎉']];
+const WHY = ['Comer al poco de despertarte mantiene estable tu energía y quita antojos de dulce por la tarde.', 'Andar un rato después de comer ayuda a tu cuerpo a aprovechar mejor lo que has comido.', 'La comida casera llena más y da una energía que dura más que la de la comida rápida.', 'Dormir bien regula el hambre: con sueño, el cuerpo pide más dulce y más rápido.', 'Un poco de fuerza en casa es como cambiarle el motor al cuerpo: funciona mejor todo el día, incluso descansando.', 'Comer a horas parecidas cada día enseña a tu cuerpo que puede confiar: deja de guardar «por si acaso».', 'La fruta y la verdura dan fibra: te sientes llena más tiempo y con la tripa más feliz.', 'Moverse con alguien que quieres hace que el cuerpo libere más sustancias del bienestar. ¡Doble premio!', 'El agua ayuda a distinguir hambre de sed: a veces el antojo era sed.', 'Los cambios por dentro llegan antes que los de fuera: primero energía y mejor sueño, luego lo demás.'];
+const CHECK = [['energia', '⚡', 'Energía'], ['sueno', '😴', 'Sueño'], ['antojos', '🍬', 'Antojos bajo control'], ['fuerza', '💪', 'Me siento fuerte'], ['animo', '😊', 'Ánimo'], ['agusto', '🌷', 'A gusto conmigo']];
+const LEVELS = ['Semillita', 'Plantita', 'Hojita', 'Botón de flor', 'Flor', 'Flor con brillo', 'Jardín'];
 const PLANS = ['Cena casera juntos con peli y manta', 'Paseo largo por el Espolón y chocolate caliente', 'Cocinar juntos una receta nueva', 'Tarde de bailar en casa con vuestra lista', 'Brunch el domingo en un sitio bonito'];
 const COFFEE = [['Café con leche', 6, '☕'], ['Cortado', 3, '☕'], ['Café solo', 0, '☕'], ['Colacao', 8, '🍫']];
 const DEF_BUTTONS = [...COFFEE, ['Pechuga de pollo (150 g)', 35, '🍗'], ['2 huevos', 12, '🥚'], ['Lata de atún', 20, '🐟'], ['Yogur proteico', 15, '🥛'], ['Batido de proteína', 25, '🥤'], ['Plato de lentejas', 18, '🍲'], ['Filete de ternera', 30, '🥩'], ['Salmón o merluza', 28, '🐠'], ['Jamón (60 g)', 18, '🥓'], ['Queso fresco batido', 12, '🧀'], ['Vaso de leche', 7, '🥛'], ['Bocadillo de pavo', 20, '🥪']];
 
 /* ---------------- datos (prototipo: localStorage, imitando los permisos del servidor) ---------------- */
-const KEY = 'brote.demo.v1';
+const KEY = 'brote.demo.v2';
 function seed() {
   const now = Date.now(), t = today(), db = { me: 'e', settings: { e: { onboarded: false }, g: { protein: 170, kcal: 2500 } }, meals: [], moves: [], prot: [], gsize: [], weights: [], buttons: [], petalo: [] };
   db.buttons = DEF_BUTTONS.map(([label, g, emoji], i) => ({ id: uid(), user_id: 'g', label, g, emoji, uses: 12 - i }));
@@ -53,6 +58,8 @@ function seed() {
     if ([1, 3, 5].includes(dow(n))) db.weights.push({ id: uid(), user_id: 'g', at: new Date(n * DAY + 13.6 * 36e5).toISOString(), kg: +(83.9 - (20 - k) * 0.045 + ((k * 37) % 7 - 3) / 10).toFixed(1) });
     for (const u of ['e', 'g']) db.petalo.push({ user_id: u, day: ds(n), energy: 1 + (k * (u === 'e' ? 3 : 2)) % 5, water: 3 + (k * (u === 'e' ? 5 : 3)) % 6 });
   }
+  db.checks = [{ user_id: 'e', day: ds(t - 21), v: { energia: 2, sueno: 2, antojos: 2, fuerza: 2, animo: 3, agusto: 2 } }];
+  db.moves.forEach((m) => { if (m.kind === 'andar') m.km = 2.4; });
   if (db.weights.length) { Object.assign(db.weights[0], { fat: 21, muscle: 75, bone: 4, water: 55.9 }); Object.assign(db.weights[db.weights.length - 1], { fat: 22, muscle: 75, bone: 4, water: 55.4 }); }
   return db;
 }
@@ -96,6 +103,12 @@ function weekStats(n = today()) {
   const colors = db.meals.filter((m) => m.user_id === 'e' && m.color && d.map(ds).includes(m.day)).length;
   return { colors, care, eAct, gAct, pDays, together, ePct, gPct, bar, home };
 }
+const totalCare = () => { const days = new Set(db.meals.filter((m) => m.user_id === 'e').map((m) => m.day)); return [...days].filter((d) => careDay(dsN(d))).length + new Set(db.moves.filter((m) => m.user_id === 'e' || m.together).map((m) => m.day)).size; };
+const level = () => Math.min(LEVELS.length - 1, Math.floor(totalCare() / 8));
+const caminoKm = () => sum(db.moves.filter((m) => m.km).map((m) => m.km));
+const caminoAt = (km) => { let i = 0; while (i < CAMINO.length - 1 && CAMINO[i + 1][0] <= km) i++; return i; };
+const checks = () => (db.checks || []).filter((c) => c.user_id === 'e').sort((a, b) => a.day.localeCompare(b.day));
+const needCheck = () => { const c = checks().at(-1); return !c || today() - dsN(c.day) >= 14; };
 const eActions = () => db.meals.filter((m) => m.user_id === 'e').length + db.moves.filter((m) => m.user_id === 'e').length;
 const stickersOwned = () => Math.max(0, Math.min(STICKERS.length, Math.floor((eActions() - (S('e').base || 0)) / 3)));
 const toNext = () => 3 - ((eActions() - (S('e').base || 0)) % 3);
@@ -117,7 +130,7 @@ function render() {
 }
 
 /* ---------------- mascota (original) ---------------- */
-const mascot = (mood = 'happy') => `<svg viewBox="0 0 100 100" aria-hidden="true"><path d="M50 22c-3-10-12-14-18-12 2 8 9 13 18 12z" fill="#9fd8a8"/><path d="M50 22c3-10 12-14 18-12-2 8-9 13-18 12z" fill="#b7e4c0"/><ellipse cx="50" cy="60" rx="34" ry="30" fill="#ffd6e2"/><ellipse cx="50" cy="66" rx="22" ry="17" fill="#fff0f5"/><circle cx="38" cy="56" r="3.4" fill="#5a3442"/><circle cx="62" cy="56" r="3.4" fill="#5a3442"/><ellipse cx="31" cy="64" rx="5" ry="3" fill="#f7a8c0"/><ellipse cx="69" cy="64" rx="5" ry="3" fill="#f7a8c0"/>${mood === 'happy' ? '<path d="M45 63q5 5 10 0" stroke="#5a3442" stroke-width="2.4" fill="none" stroke-linecap="round"/>' : '<circle cx="50" cy="64" r="2.4" fill="#5a3442"/>'}<path d="M66 33l9-5v12zM66 33l-6-6v12z" fill="#c3a9ec"/><circle cx="66" cy="33" r="3" fill="#a88ad8"/></svg>`;
+const mascot = (mood = 'happy', lv = isE() ? level() : 1) => `<svg viewBox="0 0 100 100" aria-hidden="true">${lv >= 2 ? '<path d="M50 22c-8-6-20-4-22 2 8 4 16 3 22-2zM50 22c8-6 20-4 22 2-8 4-16 3-22-2z" fill="#8fd09c"/>' : ''}${lv >= 4 ? '<g transform="translate(50 12)"><circle r="5" fill="#ffd166"/>' + [0, 72, 144, 216, 288].map((a) => `<ellipse rx="4" ry="7" transform="rotate(${a}) translate(0 -8)" fill="#f7a8c0"/>`).join('') + '<circle r="4" fill="#ffd166"/></g>' : ''}${lv >= 5 ? '<text x="10" y="30" font-size="12">✨</text><text x="80" y="45" font-size="10">✨</text>' : ''}<path d="M50 22c-3-10-12-14-18-12 2 8 9 13 18 12z" fill="#9fd8a8"/><path d="M50 22c3-10 12-14 18-12-2 8-9 13-18 12z" fill="#b7e4c0"/><ellipse cx="50" cy="60" rx="34" ry="30" fill="#ffd6e2"/><ellipse cx="50" cy="66" rx="22" ry="17" fill="#fff0f5"/><circle cx="38" cy="56" r="3.4" fill="#5a3442"/><circle cx="62" cy="56" r="3.4" fill="#5a3442"/><ellipse cx="31" cy="64" rx="5" ry="3" fill="#f7a8c0"/><ellipse cx="69" cy="64" rx="5" ry="3" fill="#f7a8c0"/>${mood === 'happy' ? '<path d="M45 63q5 5 10 0" stroke="#5a3442" stroke-width="2.4" fill="none" stroke-linecap="round"/>' : '<circle cx="50" cy="64" r="2.4" fill="#5a3442"/>'}<path d="M66 33l9-5v12zM66 33l-6-6v12z" fill="#c3a9ec"/><circle cx="66" cy="33" r="3" fill="#a88ad8"/></svg>`;
 
 /* ---------------- Eva · Hoy ---------------- */
 function greeting() {
@@ -134,7 +147,7 @@ function vEHoy() {
   const idea = BREAKFAST[t % BREAKFAST.length];
   const moves = read('moves').filter((m) => m.day === ds(t) && (m.user_id === 'e' || m.together));
   const likes = [...(S('e').likes || ['andar', 'bailar']), ...(S('e').extra || []).map((x) => 'x_' + x)].map(likeOf);
-  return `<div class="hello">${mascot()}<div><h1>${greeting()}</h1><p class="mute b small">Hoy vamos a cuidarte un poquito 🌱</p></div></div>
+  return `<div class="hello">${mascot()}<div><h1>${greeting()}</h1><p class="mute b small">Tu mascota: <b>${LEVELS[level()]}</b> · crece cada vez que te cuidas 🌱</p></div></div>
   <div class="grid">
   <section class="card kawaii"><h2>🍓 Tus comidas de hoy</h2>
     ${!meals.some((m) => m.slot === 'despertar') ? `<div class="mission"><b>☕ Misión de la mañana: café + algo</b><div class="small">Idea de hoy: ${esc(idea)}. Así llegas con más energía a la comida.</div></div>` : ''}
@@ -147,11 +160,33 @@ function vEHoy() {
     <div class="row sb"><span class="b">🌈 Comidas con color</span><span class="big">${w.colors}</span></div>
     <div class="row sb"><span class="b">🏆 Semanas ganadas</span><span class="big">${weeksWon()}</span></div>
     <div class="small b mute" style="margin-top:8px">💞 Barra de pareja</div><div class="bar"><i style="width:${w.bar}%"></i></div></section>
+  ${needCheck() ? `<section class="card kawaii"><h2>🌷 ¿Cómo te sientes estas semanas?</h2><p class="small">Un minuto cada dos semanas. Así verás cómo vas cambiando por dentro.</p><button class="btn" data-act="check">Responder</button></section>` : ''}
+  ${evoCard()}
+  <section class="card kawaii"><h2>🐚 Vuestro Camino de Santiago</h2>${caminoCard()}</section>
+  <section class="card"><h2>💡 Por qué funciona</h2><p style="margin:0">${WHY[today() % WHY.length]}</p></section>
   <section class="card kawaii"><h2>🎀 Pegatinas</h2><p class="small">Llevas <b>${stickersOwned()}</b> de ${STICKERS.length}. ${toNext()} ${toNext() === 1 ? 'cuidado más' : 'cuidados más'} para la siguiente 🎁</p><a class="btn2" href="#pegatinas" style="display:inline-flex;align-items:center;min-height:44px;padding:0 16px;border-radius:999px;font-weight:800;text-decoration:none">Ver álbum</a></section>
   </div>`;
 }
 const weekDaysAll = () => { const m = monday(today()); return [0, 1, 2, 3, 4, 5, 6].map((i) => m + i); };
 
+function caminoCard() {
+  const km = caminoKm(), i = caminoAt(km), next = CAMINO[i + 1], pct = Math.min(100, km / CAMINO.at(-1)[0] * 100);
+  return `<p class="small" style="margin:0">Salís desde Burgos y cada paseo, tuyo o juntos, os acerca a Santiago.</p><div class="bar" style="margin:10px 0 6px"><i style="width:${pct}%"></i></div>
+    <p class="b" style="margin:0">📍 ${esc(CAMINO[i][1])} · ${f1(km)} km</p>${next ? `<p class="small mute" style="margin:2px 0 0">Siguiente parada: ${esc(next[1])}, a ${f1(next[0] - km)} km</p>` : ''}`;
+}
+function evoCard() {
+  const c = checks(); if (c.length < 2) return '';
+  const a = c[0], b = c.at(-1), up = CHECK.filter(([k]) => (b.v[k] || 0) > (a.v[k] || 0));
+  return `<section class="card kawaii"><h2>📈 Cómo has cambiado desde que empezaste</h2>${CHECK.map(([k, e, l]) => { const d = (b.v[k] || 0) - (a.v[k] || 0); return `<div class="pct"><span class="who small" style="width:130px">${e} ${l}</span><div class="bar"><i style="width:${(b.v[k] || 0) * 20}%"></i></div><b class="small">${d > 0 ? '▲ mejor' : d < 0 ? '▼' : '='}</b></div>`; }).join('')}
+    ${up.length ? `<p class="b small" style="margin:6px 0 0">✨ Has mejorado en ${up.length} de ${CHECK.length}. Esto es lo que se nota primero, antes que nada más.</p>` : ''}</section>`;
+}
+function checkSheet() {
+  const v = {};
+  modal(`<h2>🌷 ¿Cómo te sientes estas semanas?</h2><p class="small mute">Sin respuestas buenas ni malas.</p>${CHECK.map(([k, e, l]) => `<div class="small b" style="margin-top:10px">${e} ${l}</div><div class="seg" data-k="${k}">${[1, 2, 3, 4, 5].map((n) => `<button data-n="${n}">${['😣', '😕', '😐', '🙂', '😍'][n - 1]}</button>`).join('')}</div>`).join('')}<div class="foot"><button class="btn" id="ok">Guardar</button></div>`, (m) => {
+    m.querySelectorAll('.seg').forEach((sg) => sg.querySelectorAll('button').forEach((b) => (b.onclick = () => { v[sg.dataset.k] = +b.dataset.n; sg.querySelectorAll('button').forEach((x) => x.setAttribute('aria-pressed', x === b)); })));
+    m.querySelector('#ok').onclick = () => { (db.checks = db.checks || []).push({ user_id: 'e', day: ds(today()), v }); save(); closeModal(); render(); toast('¡Gracias! En dos semanas vemos cómo cambia 🌷'); };
+  });
+}
 function mealSheet(slot, existing) {
   const s = eSlots().find((x) => x[0] === slot) || [slot, '🍽️', slot];
   let place = existing?.place || null, photo = existing?.photo || null, color = !!existing?.color; const shared = !!S('e').sharePhotos;
@@ -174,8 +209,10 @@ function mealSheet(slot, existing) {
 }
 function moveSheet(k) {
   const l = likeOf(k);
-  modal(`<h2>${l[1]} ${esc(l[2])}</h2><p>¿Lo has hecho con ${isE() ? 'Guille' : 'Eва'}?</p><div class="foot"><button class="btn2" id="solo">${isE() ? 'Sola' : 'Solo'}</button><button class="btn" id="jun">Juntos 💞</button></div>`, (m) => {
-    const go = (together) => { db.moves.push({ id: uid(), user_id: ME(), day: ds(today()), kind: k, together, at: new Date().toISOString() }); save(); closeModal(); if (isE()) afterCare(); else { render(); toast(together ? '¡Juntos cuenta doble en la barra! 💞' : 'Apuntado 💪'); } };
+  const walk = WALKS.includes(k); let km = 0;
+  modal(`<h2>${l[1]} ${esc(l[2])}</h2>${walk ? `<p class="small b mute">¿Cuánto rato, más o menos? (para avanzar en vuestro Camino 🐚)</p><div class="chips" id="dur">${[[15, '15 min'], [30, '30 min'], [45, '45 min'], [60, '1 h'], [90, '1 h y media o más']].map(([v, t]) => `<button class="chip" data-v="${v}">${t}</button>`).join('')}</div>` : ''}<p>¿Lo has hecho con ${isE() ? 'Guille' : 'Eва'}?</p><div class="foot"><button class="btn2" id="solo">${isE() ? 'Sola' : 'Solo'}</button><button class="btn" id="jun">Juntos 💞</button></div>`, (m) => {
+    m.querySelectorAll('#dur button').forEach((b) => (b.onclick = () => { km = Math.round(+b.dataset.v * 0.08 * 10) / 10; m.querySelectorAll('#dur button').forEach((x) => x.setAttribute('aria-pressed', x === b)); }));
+    const go = (together) => { const before = caminoAt(caminoKm()); db.moves.push({ id: uid(), user_id: ME(), day: ds(today()), kind: k, together, km, at: new Date().toISOString() }); const after = caminoAt(caminoKm()); if (after > before) setTimeout(() => modal(`<div class="pop"><div class="s">🐚</div><h2>¡Habéis llegado a ${esc(CAMINO[after][1])}!</h2><p>${esc(CAMINO[after][2])}</p><button class="btn" data-act="closeM">¡Seguimos! 👣</button></div>`), 900); save(); closeModal(); if (isE()) afterCare(); else { render(); toast(together ? '¡Juntos cuenta doble en la barra! 💞' : 'Apuntado 💪'); } };
     m.querySelector('#solo').onclick = () => go(false); m.querySelector('#jun').onclick = () => go(true);
   });
 }
@@ -367,6 +404,7 @@ function onClick(e) {
   if (a === 'addLike') { S('e').likes = [...(S('e').likes || []), b.dataset.k]; save(); closeModal(); render(); return moveSheet(b.dataset.k); }
   if (a === 'addX') { const v = ($('#nx').value || '').trim(); if (!v) return; S('e').extra = [...(S('e').extra || []), v]; save(); closeModal(); render(); return moveSheet('x_' + v); }
   if (a === 'dice') { db.menu = db.menu || {}; db.menu[b.dataset.d] = DINNERS[Math.floor(Math.random() * DINNERS.length)]; save(); return render(); }
+  if (a === 'check') return checkSheet();
   if (a === 'closeM') return closeModal();
   if (a === 'obSet') { onb[b.dataset.f] = b.dataset.k; return render(); }
   if (a === 'ob') {
