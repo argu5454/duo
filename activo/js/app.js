@@ -111,7 +111,7 @@ const caminoKm = () => sum(db.moves.filter((m) => m.km).map((m) => m.km));
 const caminoAt = (km) => { let i = 0; while (i < CAMINO.length - 1 && CAMINO[i + 1][0] <= km) i++; return i; };
 const checks = () => (db.checks || []).filter((c) => c.user_id === 'e').sort((a, b) => a.day.localeCompare(b.day));
 const needCheck = () => { const c = checks().at(-1); return !c || today() - dsN(c.day) >= 14; };
-const eActions = () => db.meals.filter((m) => m.user_id === 'e').length + db.moves.filter((m) => m.user_id === 'e').length;
+const eActions = () => db.meals.filter((m) => m.user_id === 'e' && m.slot !== 'extra').length + db.moves.filter((m) => m.user_id === 'e').length;
 const stickersOwned = () => Math.max(0, Math.min(STICKERS.length, Math.floor((eActions() - (S('e').base || 0)) / 3)));
 const toNext = () => 3 - ((eActions() - (S('e').base || 0)) % 3);
 function weeksWon() { let w = 0; for (let m = monday(today()) - 7; m > today() - 120; m -= 7) if ([0, 1, 2, 3, 4, 5, 6].filter((i) => careDay(m + i)).length >= 4) w++; return w; }
@@ -157,7 +157,7 @@ function vEHoy() {
     ${slotHtml}
     ${meals.filter((m) => m.slot === 'extra').map((m) => { const pl = PLACES.find((p) => p[0] === m.place); return `<div class="meal done"><div class="ic">🍬</div><div class="tx"><b>Algo entre horas</b><span class="small mute">a las ${hhmm(m.at)}${pl ? ' · ' + pl[1] : ''}</span></div>${m.photo ? `<img src="${m.photo}" alt="">` : ''}<button class="tick" data-act="mealEdit" data-slot="extra" data-id="${m.id}" aria-label="Cambiar">✓</button></div>`; }).join('')}
     <button class="btn2 btn-wide" data-act="meal" data-slot="extra">🍬 Algo entre horas</button>
-    <p class="small mute" style="margin:6px 0 0">Toca el corazón cuando comas 💗 Si picas algo fuera de tus horas, apúntalo también: cuenta igual.</p></section>
+    <p class="small mute" style="margin:6px 0 0">Toca el corazón cuando comas 💗 Si picas algo fuera de tus horas, apúntalo también, sin más.</p></section>
   <section class="card kawaii"><h2>👟 Moverme</h2><div class="chips">${likes.map(([k, e, l]) => `<button class="chip" data-act="move" data-k="${k}">${e} ${esc(l)}</button>`).join('')}<button class="chip" data-act="moreMoves">➕ Otra</button></div>
     ${moves.length ? `<ul class="lst">${moves.map((m) => `<li>${likeOf(m.kind)[1]} ${esc(likeOf(m.kind)[2])}${m.together ? ' · con Guille 💞' : ''}</li>`).join('')}</ul>` : '<p class="small mute" style="margin:8px 0 0">Cualquier rato cuenta igual, sola o con Guille.</p>'}</section>
   <section class="card kawaii"><h2>🌷 Tu semana</h2>
@@ -209,7 +209,7 @@ function mealSheet(slot, existing) {
     m.querySelector('#ok').onclick = () => {
       if (existing) Object.assign(db.meals.find((x) => x.id === existing.id), { place, photo, shared, color });
       else db.meals.push({ id: uid(), user_id: 'e', day: ds(today()), slot, place, photo, shared, color, at: new Date().toISOString() });
-      save(); closeModal(); afterCare();
+      save(); closeModal(); if (slot === 'extra') { render(); toast('Apuntado ✓'); } else afterCare();
     };
   });
 }
