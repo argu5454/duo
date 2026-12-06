@@ -56,3 +56,15 @@ body{background-image:radial-gradient(circle at 1px 1px,rgba(244,166,192,.22) 1.
 :root[data-theme=dark] .meal.done{background:#3b2a31}
 .seg{overflow-x:auto;scrollbar-width:none}.seg::-webkit-scrollbar{display:none}.seg button{flex:1 0 auto;padding:0 10px}
 .seg button{font-size:13px;padding:0 8px}
+/* Parte de Guille: sobria, azul marino y gris */
+:root[data-who=g]{--bg:#f4f6f9;--card:#fff;--soft:#e8edf4;--soft2:#f6f8fb;--line:#d9e0ea;--ink:#1f2a3a;--mute:#6b7787;--pink:#5b7fb0;--pinkInk:#2c4a7a;--shadow:0 4px 16px rgba(30,50,80,.08)}
+:root[data-who=g] body{background-image:none}
+:root[data-who=g] body.has-bg::before{display:none}
+:root[data-who=g] .card.kawaii::after{display:none}
+:root[data-who=g] .hello svg{display:none}
+:root[data-who=g] .hello h1,:root[data-who=g] h1.hand{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:28px;color:var(--ink)}
+:root[data-who=g] .side .brand{font-family:Nunito,system-ui,sans-serif;font-weight:900;font-size:24px;color:var(--ink)}
+:root[data-who=g] .bar i{background:linear-gradient(90deg,#2c4a7a,#5b9bb0)}
+:root[data-who=g] .bar.blue i{background:linear-gradient(90deg,#3c6e9e,#6fb3a8)}
+:root[data-who=g] .alert{background:#fff8ec}
+:root[data-who=g] .demo{border-color:#9fb3cc}

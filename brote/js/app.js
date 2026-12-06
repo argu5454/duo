@@ -39,14 +39,17 @@ const WHY = ['Comer al poco de despertarte mantiene estable tu energía y quita 
 const CHECK = [['energia', '⚡', 'Energía'], ['sueno', '😴', 'Sueño'], ['antojos', '🍬', 'Antojos bajo control'], ['fuerza', '💪', 'Me siento fuerte'], ['animo', '😊', 'Ánimo'], ['agusto', '🌷', 'A gusto conmigo']];
 const LEVELS = ['Semillita', 'Plantita', 'Hojita', 'Botón de flor', 'Flor', 'Flor con brillo', 'Jardín'];
 const PLANS = ['Cena casera juntos con peli y manta', 'Paseo largo por el Espolón y chocolate caliente', 'Cocinar juntos una receta nueva', 'Tarde de bailar en casa con vuestra lista', 'Brunch el domingo en un sitio bonito'];
-const COFFEE = [['Café con leche', 6, '☕'], ['Cortado', 3, '☕'], ['Café solo', 0, '☕'], ['Colacao', 8, '🍫']];
-const DEF_BUTTONS = [...COFFEE, ['Pechuga de pollo (150 g)', 35, '🍗'], ['2 huevos', 12, '🥚'], ['Lata de atún', 20, '🐟'], ['Yogur proteico', 15, '🥛'], ['Batido de proteína', 25, '🥤'], ['Plato de lentejas', 18, '🍲'], ['Filete de ternera', 30, '🥩'], ['Salmón o merluza', 28, '🐠'], ['Jamón (60 g)', 18, '🥓'], ['Queso fresco batido', 12, '🧀'], ['Vaso de leche', 7, '🥛'], ['Bocadillo de pavo', 20, '🥪']];
+// Botones de proteína: proteína por 100 ml / 100 g, o por unidad. La cantidad se ajusta al apuntar y se recuerda.
+const DEF_BUTTONS = [['Café con leche (termo)', '☕', 'ml', 3.3, 400], ['Colacao', '🍫', 'ml', 3.6, 300], ['Leche', '🥛', 'ml', 3.3, 250], ['Pechuga de pollo', '🍗', 'g', 23, 150], ['Huevos', '🥚', 'ud', 6.5, 2], ['Lata de atún', '🐟', 'ud', 19, 1], ['Yogur proteico', '🥄', 'ud', 15, 1], ['Batido de proteína (cacito)', '🥤', 'ud', 24, 1], ['Plato de lentejas', '🍲', 'ud', 18, 1], ['Ternera', '🥩', 'g', 26, 150], ['Salmón o merluza', '🐠', 'g', 20, 150], ['Jamón', '🥓', 'g', 30, 60], ['Queso fresco batido', '🧀', 'g', 9, 250], ['Pan', '🍞', 'g', 9, 80], ['Arroz o pasta (cocido)', '🍝', 'g', 3.5, 250], ['Bocadillo de pavo', '🥪', 'ud', 20, 1]];
+const UNITS = { ml: ['ml', [200, 300, 400, 500, 750]], g: ['g', [50, 100, 150, 200, 250]], ud: ['ud.', [1, 2, 3, 4]] };
+const protOf = (b, amt) => Math.round(b.unit === 'ud' ? b.per * amt : (b.per * amt) / 100);
+const amtTxt = (b, amt) => `${f1(amt)} ${UNITS[b.unit][0]}`;
 
 /* ---------------- datos (prototipo: localStorage, imitando los permisos del servidor) ---------------- */
-const KEY = 'brote.demo.v2';
+const KEY = 'brote.demo.v3';
 function seed() {
   const now = Date.now(), t = today(), db = { me: 'e', settings: { e: { onboarded: false }, g: { protein: 170, kcal: 2500 } }, meals: [], moves: [], prot: [], gsize: [], weights: [], buttons: [], petalo: [] };
-  db.buttons = DEF_BUTTONS.map(([label, g, emoji], i) => ({ id: uid(), user_id: 'g', label, g, emoji, uses: 12 - i }));
+  db.buttons = DEF_BUTTONS.map(([label, emoji, unit, per, amt], i) => ({ id: uid(), user_id: 'g', label, emoji, unit, per, amt, uses: 20 - i }));
   const slots = ['despertar', 'comida', 'merienda', 'cena'];
   for (let k = 1; k <= 20; k++) {
     const n = t - k, at = new Date(n * DAY + 14 * 36e5).toISOString();
@@ -64,7 +67,6 @@ function seed() {
   return db;
 }
 let db; try { db = JSON.parse(localStorage.getItem(KEY)); } catch {} if (!db) { db = seed(); save(); }
-if (!db.buttons.some((b) => /caf/i.test(b.label))) { COFFEE.forEach(([label, g, emoji]) => db.buttons.push({ id: uid(), user_id: 'g', label, g, emoji, uses: 50 })); save(); }
 function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('El navegador no deja guardar más (prueba con fotos más pequeñas)'); } }
 const ME = () => db.me;
 const isE = () => ME() === 'e';
@@ -122,6 +124,7 @@ const appSw = (c) => `<nav class="appsw ${c}" aria-label="Cambiar de app"><a hre
 const demoBar = () => `<div class="demo">🧪 Prototipo con datos de prueba · ver como: <button data-act="as" data-u="g" aria-pressed="${!isE()}">Guille</button><button data-act="as" data-u="e" aria-pressed="${isE()}">Eва</button><button data-act="reset">Reiniciar</button></div>`;
 function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
 function render() {
+  document.documentElement.dataset.who = ME();
   const nav = TABS().map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${esc(l)}</a>`).join('');
   $('#tabs').innerHTML = nav; $('#tabs').style.gridTemplateColumns = `repeat(${TABS().length},1fr)`; $('#sideLinks').innerHTML = nav; $('#sideSw').innerHTML = appSw('d');
   if (isE() && !S('e').onboarded) { $('#view').innerHTML = demoBar() + vOnboarding(); return; }
@@ -234,7 +237,7 @@ function vGHoy() {
   const t = today(), tg = S('g').protein || 170, got = protOn(t), rows = read('prot').filter((p) => p.day === ds(t));
   const h = new Date().getHours(); if (!gMeal) gMeal = h < 12 ? 'desayuno' : h < 17 ? 'comida' : h < 20 ? 'merienda' : 'cena';
   const btns = [...read('buttons')].sort((a, b) => b.uses - a.uses);
-  const size = read('gsize').find((x) => x.day === ds(t) && x.meal === gMeal)?.size;
+  const size = read('gsize').find((x) => x.day === ds(t))?.size;
   const left = tg - got, sugg = left > 25 && h >= 18 ? suggest(left, btns) : '';
   const ws = read('weights').sort((a, b) => b.at.localeCompare(a.at)), last = ws[0];
   const wkAvg = avg(ws.filter((w) => dn(w.at) >= monday(t)).map((w) => w.kg));
@@ -244,10 +247,9 @@ function vGHoy() {
   <section class="card"><div class="row sb"><h2>🥩 Proteína de hoy</h2><span class="big">${got}<span class="small mute"> / ${tg} g</span></span></div>
     <div class="bar blue"><i style="width:${Math.min(100, got / tg * 100)}%"></i></div>
     ${sugg ? `<p class="small b" style="margin:8px 0 0">💡 Te faltan ${left} g: ${sugg}</p>` : ''}
-    <div class="seg" style="margin-top:12px">${GMEALS.map(([k, e, l]) => `<button data-act="gmeal" data-k="${k}" aria-pressed="${gMeal === k}" title="${e}">${l}</button>`).join('')}</div>
-    <div class="quickg">${btns.map((b) => `<button data-act="prot" data-id="${b.id}">${b.emoji} ${esc(b.label)}<small>≈ ${b.g} g</small></button>`).join('')}<button data-act="protOther">✏️ Otro<small>escribir gramos</small></button><button data-act="newBtn">➕ Nuevo botón<small>para lo que comes a menudo</small></button></div>
-    <div class="small b mute" style="margin-top:12px">¿Cómo ha sido esta comida? (opcional)</div><div class="chips">${SIZES.map(([k, l]) => `<button class="chip" data-act="size" data-k="${k}" aria-pressed="${size === k}">${l}</button>`).join('')}</div>
-    ${rows.length ? `<ul class="lst">${rows.map((p) => `<li><span style="flex:1">${(GMEALS.find((m) => m[0] === p.meal) || ['', '•'])[1]} ${esc(p.label)}</span><b>${p.g} g</b><button class="x" data-act="delProt" data-id="${p.id}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}</section>
+    <div class="quickg" style="margin-top:12px">${btns.map((b) => `<button data-act="prot" data-id="${b.id}">${b.emoji} ${esc(b.label)}<small>${amtTxt(b, b.amt)} ≈ ${protOf(b, b.amt)} g</small></button>`).join('')}<button data-act="protOther">✏️ Otro<small>escribir gramos</small></button><button data-act="newBtn">➕ Nuevo botón<small>para lo que comes a menudo</small></button></div>
+    <div class="small b mute" style="margin-top:12px">¿Cómo ha sido el día de comida? (opcional)</div><div class="chips">${SIZES.map(([k, l]) => `<button class="chip" data-act="size" data-k="${k}" aria-pressed="${size === k}">${l}</button>`).join('')}</div>
+    ${rows.length ? `<ul class="lst">${rows.map((p) => `<li><span class="small mute" style="width:42px">${hhmm(p.at)}</span><span style="flex:1">${esc(p.label)}${p.amt ? ` <span class="small mute">· ${esc(p.amt)}</span>` : ''}</span><b>${p.g} g</b><button class="x" data-act="delProt" data-id="${p.id}" aria-label="Quitar">✕</button></li>`).join('')}</ul>` : ''}</section>
   <section class="card"><div class="row sb"><h2>⚖️ Peso</h2><button class="btn2" data-act="weight">Apuntar</button></div>
     ${last ? `<p style="margin:6px 0 0"><span class="big">${f1(last.kg)} kg</span> <span class="small mute">el ${fdate(last.at)} a las ${hhmm(last.at)}</span></p>` : '<p class="mute">Aún no hay datos.</p>'}
     ${wkAvg ? `<p class="small b">Media de esta semana: ${f1(wkAvg)} kg</p>` : ''}<p class="small mute" style="margin:0">Pésate lunes, miércoles y viernes al llegar al gym, antes de entrenar. La fecha y la hora se guardan solas.</p></section>
@@ -256,10 +258,47 @@ function vGHoy() {
 }
 function suggest(left, btns) {
   const pick = []; let r = left;
-  for (const b of [...btns].sort((a, b) => b.g - a.g)) { if (r <= 5) break; if (b.g <= r + 8) { pick.push(b); r -= b.g; } }
+  for (const b of [...btns].map((x) => ({ ...x, g: protOf(x, x.amt) })).sort((a, b) => b.g - a.g)) { if (r <= 5) break; if (b.g >= 10 && b.g <= r + 8) { pick.push(b); r -= b.g; } }
   return pick.length ? pick.map((b) => b.label.toLowerCase()).join(' + ') : 'un batido o una lata de atún';
 }
-function addProt(g, label) { db.prot.push({ id: uid(), user_id: 'g', day: ds(today()), meal: gMeal, g, label, at: new Date().toISOString() }); save(); render(); toast(`+${g} g 💪`); }
+function addProt(g, label, amt) { db.prot.push({ id: uid(), user_id: 'g', day: ds(today()), g, label, amt: amt || null, at: new Date().toISOString() }); save(); render(); toast(`+${g} g 💪`); }
+function protSheet(bt) {
+  let amt = bt.amt;
+  const upd = (m) => { m.querySelector('#res').textContent = `≈ ${protOf(bt, amt)} g de proteína`; m.querySelectorAll('#am button').forEach((x) => x.setAttribute('aria-pressed', +x.dataset.v === amt)); };
+  modal(`<h2>${bt.emoji} ${esc(bt.label)}</h2><p class="small mute">¿Cuánto? Se recuerda para la próxima vez.</p>
+    <div class="chips" id="am">${UNITS[bt.unit][1].map((v) => `<button class="chip" data-v="${v}">${v} ${UNITS[bt.unit][0]}</button>`).join('')}</div>
+    <label class="f-l">Cantidad (${UNITS[bt.unit][0]})</label><input class="f" id="q" inputmode="decimal" value="${amt}">
+    <p class="big" id="res" style="margin:10px 0 0"></p>
+    <div class="foot"><button class="btn2" id="ed">Editar botón</button><button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">Añadir</button></div>`, (m) => {
+    upd(m);
+    m.querySelectorAll('#am button').forEach((x) => (x.onclick = () => { amt = +x.dataset.v; m.querySelector('#q').value = amt; upd(m); }));
+    m.querySelector('#q').oninput = (e) => { const v = parseFloat(e.target.value.replace(',', '.')); if (v > 0) { amt = v; upd(m); } };
+    m.querySelector('#cx').onclick = closeModal; m.querySelector('#ed').onclick = () => btnSheet(bt);
+    m.querySelector('#ok').onclick = () => { bt.amt = amt; bt.uses++; closeModal(); addProt(protOf(bt, amt), bt.label, amtTxt(bt, amt)); };
+  });
+}
+function btnSheet(bt) {
+  const e = bt || { label: '', emoji: '🍽️', unit: 'ud', per: '', amt: 1 };
+  modal(`<h2>${bt ? '✏️ Editar botón' : '➕ Nuevo botón'}</h2><label class="f-l">Nombre</label><input class="f" id="lb" value="${esc(e.label)}" placeholder="Menú de la cafetería de la UBU">
+    <label class="f-l">Se mide en</label><div class="seg" id="un">${[['ud', 'Unidades o raciones'], ['g', 'Gramos'], ['ml', 'Mililitros']].map(([k, l]) => `<button data-u="${k}" aria-pressed="${e.unit === k}">${l}</button>`).join('')}</div>
+    <label class="f-l" id="perL">Proteína por ${e.unit === 'ud' ? 'unidad' : '100 ' + e.unit} (g)</label><input class="f" id="per" inputmode="decimal" value="${e.per}">
+    <label class="f-l">Cantidad habitual</label><input class="f" id="am" inputmode="decimal" value="${e.amt}">
+    <label class="f-l">Emoji</label><input class="f" id="em" value="${esc(e.emoji)}">
+    <p class="small mute">Truco: mira la etiqueta del envase, en «proteínas por 100 g».</p>
+    <div class="foot">${bt ? '<button class="danger" id="del">Borrar</button>' : ''}<button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">Guardar</button></div>`, (m) => {
+    let unit = e.unit;
+    m.querySelectorAll('#un button').forEach((x) => (x.onclick = () => { unit = x.dataset.u; m.querySelectorAll('#un button').forEach((y) => y.setAttribute('aria-pressed', y === x)); m.querySelector('#perL').textContent = `Proteína por ${unit === 'ud' ? 'unidad' : '100 ' + unit} (g)`; }));
+    m.querySelector('#cx').onclick = closeModal;
+    if (bt) m.querySelector('#del').onclick = () => { db.buttons = db.buttons.filter((x) => x.id !== bt.id); save(); closeModal(); render(); };
+    m.querySelector('#ok').onclick = () => {
+      const n = (id) => parseFloat((m.querySelector(id).value || '').replace(',', '.')); const lb = m.querySelector('#lb').value.trim(), per = n('#per'), amt = n('#am');
+      if (!lb || !(per >= 0) || !(amt > 0)) return toast('Rellena nombre, proteína y cantidad');
+      const row = { label: lb, emoji: m.querySelector('#em').value || '🍽️', unit, per, amt };
+      if (bt) Object.assign(db.buttons.find((x) => x.id === bt.id), row); else db.buttons.push({ id: uid(), user_id: 'g', uses: 99, ...row });
+      save(); closeModal(); render(); toast('Guardado');
+    };
+  });
+}
 function weightSheet() {
   modal(`<h2>⚖️ Apuntar peso</h2><p class="small mute">Se guarda con la fecha y la hora de ahora.</p>
     <label class="f-l">Peso (kg)</label><input class="f" id="kg" inputmode="decimal" placeholder="83,4">
@@ -350,7 +389,7 @@ function vAjustes() {
   <section class="card"><h2>🎯 Tus objetivos</h2><label class="f-l">Proteína al día (g)</label><input class="f" type="number" data-set="protein" value="${s.protein || 170}"><label class="f-l">Energía aproximada (kcal)</label><input class="f" type="number" data-set="kcal" value="${s.kcal || 2500}">
   <p class="small mute">Calculado con tu masa magra (unos 65 kg) y tu actividad: gasto de unas 2.900 kcal; con 2.500 pierdes grasa sin frenar la fuerza.</p></section>
   <section class="card"><h2>💌 Apodos para los avisos de Eва</h2><p class="small mute">Separados por comas. Cada aviso usa uno distinto.</p><input class="f" data-set="nicks" data-text="1" value="${esc(s.nicks || DEF_NICKS)}"></section>
-  <section class="card"><h2>🔘 Tus botones de proteína</h2><ul class="lst">${read('buttons').map((b) => `<li><span style="flex:1">${b.emoji} ${esc(b.label)}</span><b>${b.g} g</b><button class="x" data-act="delBtn" data-id="${b.id}" aria-label="Quitar">✕</button></li>`).join('')}</ul><button class="btn2" data-act="newBtn" style="margin-top:8px">➕ Nuevo botón</button></section></div>`;
+  <section class="card"><h2>🔘 Tus botones de proteína</h2><ul class="lst">${read('buttons').map((b) => `<li><span style="flex:1">${b.emoji} ${esc(b.label)}</span><span class="small mute">${b.unit === 'ud' ? f1(b.per) + ' g/ud.' : f1(b.per) + ' g/100 ' + b.unit}</span><button class="x" data-act="delBtn" data-id="${b.id}" aria-label="Quitar">✕</button></li>`).join('')}</ul><button class="btn2" data-act="newBtn" style="margin-top:8px">➕ Nuevo botón</button></section></div>`;
 }
 const seesText = () => `<ul class="small" style="margin:0;padding-left:18px"><li>Tus corazones del día y dónde (si lo dices).</li><li>Tus días activos y la barra de pareja.</li><li>Tu energía de Pétalo, si la compartes allí.</li><li>Tus fotos, solo si eliges compartirlas.</li></ul>`;
 function notifPreview(s = S('e')) {
@@ -388,12 +427,12 @@ function onClick(e) {
   if (a === 'mealEdit') return mealSheet(b.dataset.slot, mealsOn(today()).find((m) => m.slot === b.dataset.slot));
   if (a === 'move') return moveSheet(b.dataset.k);
   if (a === 'gmeal') { gMeal = b.dataset.k; return render(); }
-  if (a === 'prot') { const x = db.buttons.find((y) => y.id === b.dataset.id); x.uses++; return addProt(x.g, x.label); }
+  if (a === 'prot') return protSheet(db.buttons.find((y) => y.id === b.dataset.id));
   if (a === 'protOther') return modal(`<h2>✏️ Otro</h2><label class="f-l">Qué es</label><input class="f" id="lb" placeholder="Menú de la cafetería"><label class="f-l">Proteína aproximada (g)</label><input class="f" id="g" inputmode="numeric"><div class="foot"><button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">Añadir</button></div>`, (m) => { m.querySelector('#cx').onclick = closeModal; m.querySelector('#ok').onclick = () => { const g = parseInt(m.querySelector('#g').value, 10); if (!(g > 0)) return toast('Escribe los gramos'); closeModal(); addProt(g, m.querySelector('#lb').value.trim() || 'Otro'); }; });
-  if (a === 'newBtn') return modal(`<h2>➕ Nuevo botón</h2><label class="f-l">Nombre</label><input class="f" id="lb" placeholder="Menú de la cafetería de la UBU"><label class="f-l">Proteína (g)</label><input class="f" id="g" inputmode="numeric"><label class="f-l">Emoji</label><input class="f" id="em" value="🍽️"><div class="foot"><button class="btn2" id="cx">Cancelar</button><button class="btn" id="ok">Crear</button></div>`, (m) => { m.querySelector('#cx').onclick = closeModal; m.querySelector('#ok').onclick = () => { const g = parseInt(m.querySelector('#g').value, 10), lb = m.querySelector('#lb').value.trim(); if (!lb || !(g > 0)) return toast('Pon nombre y gramos'); db.buttons.push({ id: uid(), user_id: 'g', label: lb, g, emoji: m.querySelector('#em').value || '🍽️', uses: 99 }); save(); closeModal(); render(); }; });
+  if (a === 'newBtn') return btnSheet();
   if (a === 'delProt') { db.prot = db.prot.filter((p) => p.id !== b.dataset.id); save(); return render(); }
   if (a === 'delBtn') { db.buttons = db.buttons.filter((p) => p.id !== b.dataset.id); save(); return render(); }
-  if (a === 'size') { const d = ds(today()); const ex = db.gsize.find((x) => x.day === d && x.meal === gMeal); if (ex && ex.size === b.dataset.k) db.gsize = db.gsize.filter((x) => x !== ex); else if (ex) ex.size = b.dataset.k; else db.gsize.push({ user_id: 'g', day: d, meal: gMeal, size: b.dataset.k }); save(); return render(); }
+  if (a === 'size') { const d = ds(today()); const ex = db.gsize.find((x) => x.day === d); if (ex && ex.size === b.dataset.k) db.gsize = db.gsize.filter((x) => x !== ex); else if (ex) ex.size = b.dataset.k; else db.gsize.push({ user_id: 'g', day: d, size: b.dataset.k }); save(); return render(); }
   if (a === 'weight') return weightSheet();
   if (a === 'reonb') { S('e').onboarded = false; onb = { ...onb, step: 1 }; save(); return render(); }
   if (a === 'obT') { const l = onb[b.dataset.f], k = b.dataset.k; onb[b.dataset.f] = l.includes(k) ? l.filter((x) => x !== k) : [...l, k]; return render(); }
