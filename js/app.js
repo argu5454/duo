@@ -71,10 +71,12 @@ async function enter() {
   api.onChange(onRemote);
   route();
   setTimeout(() => { if (!anniversaryCheck()) checkNotes(); }, 600);
+  setTimeout(() => { if ($('#modal').hidden) checkPending(); }, 1500);
+  window.addEventListener('online', () => checkPending());
   registerSW();
   refreshPushState();
   setInterval(async () => { if (document.hidden) return; if (photoSt.state !== 'cerrada' || photoDay !== today()) { photoDay = today(); await refreshPosted(); } if (view === 'hoy') { render(); spRefresh(); } }, 60e3);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); spRefresh(true); } });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { refreshAll(); spRefresh(true); setTimeout(() => { if ($('#modal').hidden) checkPending(); }, 1200); } });
 }
 async function loadAll() { const res = await Promise.all(TABLES.map((t) => api.loadTable(t))); TABLES.forEach((t, i) => { S[t] = res[i]; }); await refreshPosted(); await loadUrls(); }
 async function refreshAll() { try { await api.rpc('deliver_note_today').catch(() => {}); await loadAll(); render(); checkNotes(); } catch {} }
@@ -278,6 +280,7 @@ const uploadInput = (extra = '') => `<input type="file" accept="image/*" ${isTou
 function photoBox(p, label, opts = {}) {
   if (p && urls[p.path]) { const rx = reactsOf(p.id); return `<button class="ph zoom" data-act="zoomPhoto" data-path="${esc(p.path)}" data-id="${esc(p.id)}" data-cap="${esc(label + ' · ' + sd(strDn(p.day)))}" aria-label="Ver la foto de ${esc(label)} en grande"><img src="${esc(urls[p.path])}" alt="${esc(label)}" loading="lazy"><span class="cap">${esc(label)}</span>${rx.length ? `<span class="rxb" aria-label="${rx.length} reacciones">❤️${rx.length > 1 ? ' ' + rx.length : ''}</span>` : ''}</button>`; }
   if (p) return `<div class="ph" style="background:${colorOf(p.user_id)};color:#fff">${esc(label)}</div>`;
+  if (opts.upload && isIosApp()) return `<button class="ph drop" style="width:100%;font:inherit;font-weight:800" data-act="camera" aria-label="Hacer mi foto del día">${svg(CAMERA)}Hacer la foto</button><label class="small b" style="display:block;text-align:center;margin-top:6px;color:var(--wineInk);cursor:pointer">o usar la cámara del iPhone<input type="file" accept="image/*" data-upload="daily" hidden></label>`;
   if (opts.upload) return isTouch()
     ? `<label class="ph drop">${svg(CAMERA)}Hacer la foto<input type="file" accept="image/*" capture="environment" data-upload="daily" aria-label="Hacer mi foto del día"></label>`
     : `<button class="ph drop" style="width:100%;font:inherit;font-weight:800" data-act="camera" aria-label="Hacer mi foto del día con la cámara">${svg(CAMERA)}Hacer la foto</button>`;
@@ -1434,7 +1437,7 @@ document.addEventListener('click', async (e) => {
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-act]')) { e.preventDefault(); e.target.click(); } });
 document.addEventListener('change', async (e) => {
   const inp = e.target.closest('[data-upload]'); if (!inp || !inp.files || !inp.files[0]) return;
-  if (inp.dataset.upload === 'daily') { const f = inp.files[0]; inp.value = ''; await openFilterEditor(f); }
+  if (inp.dataset.upload === 'daily') { const f = inp.files[0]; inp.value = ''; await keepRaw(f); await openFilterEditor(f); }
 });
 const ACTIONS = {
   gNew: (id, v) => GA.gNew(v), gOpen: (id) => GA.gOpen(id), gBack: () => GA.gBack(), gMove: (id, v) => GA.gMove(id, v),
@@ -1546,6 +1549,8 @@ async function compress(file, max = 1600, q = 0.82) {
   } finally { URL.revokeObjectURL(url); }
 }
 const rnd = () => Math.random().toString(36).slice(2, 10);
+// iPhone con Dúo en la pantalla de inicio: al abrir la cámara del sistema, iOS a veces recarga la app y la foto se pierde
+const isIosApp = () => /iphone|ipad|ipod/i.test(navigator.userAgent) && (navigator.standalone === true || matchMedia('(display-mode: standalone)').matches);
 const isTouch = () => matchMedia('(pointer: coarse)').matches || /android|iphone|ipad|ipod/i.test(navigator.userAgent);
 async function openCamera() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return toast('Este navegador no deja usar la cámara');
@@ -1588,7 +1593,7 @@ async function openCamera() {
     };
     $('#camRe').onclick = () => { shot = null; show(false); };
     if ($('#camFlip')) $('#camFlip').onclick = async () => { facing = facing === 'user' ? 'environment' : 'user'; try { await start(); } catch { toast('No se ha podido cambiar de cámara'); } };
-    $('#camOk').onclick = async () => { if (!shot) return; const b = shot; closeModal(); await openFilterEditor(b); };
+    $('#camOk').onclick = async () => { if (!shot) return; const b = shot; closeModal(); await keepRaw(b); await openFilterEditor(b); };
   });
 }
 /* ================= filtros de la foto ================= */
@@ -1661,7 +1666,8 @@ async function openFilterEditor(file) {
     </div>
     <div class="foot"><button type="button" class="btn2" data-close>Cancelar</button><button type="button" class="btn" id="fxOk">Subir foto</button></div>`,
   () => {
-    modalCleanup = () => URL.revokeObjectURL(url);
+    let sending = false;
+    modalCleanup = () => { URL.revokeObjectURL(url); if (!sending) pend.del(); }; // si cancela a propósito, no se le vuelve a ofrecer
     const show = () => {
       prev.ctx.putImageData(base, 0, 0);
       applyFilter(prev.ctx, prev.c.width, prev.c.height, FILTERS.find((f) => f[0] === pick)[2]);
@@ -1671,7 +1677,7 @@ async function openFilterEditor(file) {
     show();
     $('#fxList').onclick = (e) => { const b = e.target.closest('[data-fx]'); if (!b) return; pick = b.dataset.fx; show(); };
     $('#fxOk').onclick = async () => {
-      $('#fxOk').disabled = true; $('#fxOk').textContent = 'Preparando…';
+      sending = true; $('#fxOk').disabled = true; $('#fxOk').textContent = 'Preparando…';
       const full = drawScaled(img, api.mode === 'demo' ? 700 : 1600);
       applyFilter(full.ctx, full.c.width, full.c.height, FILTERS.find((f) => f[0] === pick)[2]);
       const blob = await new Promise((res) => full.c.toBlob(res, 'image/jpeg', api.mode === 'demo' ? 0.7 : 0.85));
@@ -1681,6 +1687,28 @@ async function openFilterEditor(file) {
     };
   });
 }
+/* ---- foto pendiente: se guarda en el móvil nada más hacerla, para no perderla si la app se recarga o falla la subida ---- */
+const pend = {
+  db: () => new Promise((res, rej) => { const r = indexedDB.open('duo-pendiente', 1); r.onupgradeneeded = () => r.result.createObjectStore('p'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }),
+  async op(mode, fn) { const db = await this.db(); return await new Promise((res, rej) => { const tx = db.transaction('p', mode), q = fn(tx.objectStore('p')); tx.oncomplete = () => res(q && q.result); tx.onerror = () => rej(tx.error); }); },
+  set(v) { return this.op('readwrite', (st) => st.put(v, 'daily')).catch(() => {}); },
+  get() { return this.op('readonly', (st) => st.get('daily')).catch(() => null); },
+  del() { return this.op('readwrite', (st) => st.delete('daily')).catch(() => {}); },
+};
+let pendBusy = false;
+async function checkPending() {
+  if (pendBusy || api.mode === 'demo') return; const p = await pend.get(); if (!p || !p.blob) return;
+  const ts = dayStr(today());
+  if (p.day !== ts) return pend.del();
+  if (photosOf(me.id, ts).some((x) => Date.parse(x.created_at || x.at || 0) >= (p.at || 0) - 1000)) return pend.del(); // ya se subió
+  if (!p.raw) { pendBusy = true; try { await uploadDaily(p.blob, true); } finally { pendBusy = false; } return; }
+  openModal(`<h2>📷 Tienes una foto sin subir</h2><p>La foto del día que hiciste a las ${new Date(p.at).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })} no llegó a subirse. ¿La subimos ahora?</p>
+    <div class="foot"><button type="button" class="btn2" id="pdNo">Descartar</button><button type="button" class="btn" id="pdYes">Subirla</button></div>`, () => {
+    $('#pdNo').onclick = () => { pend.del(); closeModal(); };
+    $('#pdYes').onclick = () => { closeModal(); openFilterEditor(p.blob); };
+  });
+}
+const keepRaw = (blob) => pend.set({ blob, raw: true, day: dayStr(today()), at: Date.now() });
 async function uploadDaily(file, ready = false) {
   const ts = dayStr(today());
   const attempt = Math.max(0, ...photosOf(me.id, ts).map((p) => p.attempt || 1)) + 1;
@@ -1689,14 +1717,16 @@ async function uploadDaily(file, ready = false) {
   toast('Subiendo foto…');
   try {
     const blob = ready ? file : await compress(file, api.mode === 'demo' ? 700 : 1600, api.mode === 'demo' ? 0.7 : 0.82);
+    if (api.mode !== 'demo') await pend.set({ blob, raw: false, day: ts, at: Date.now() });
     const path = `daily/${ts}/${me.id}-${rnd()}.jpg`;
-    await api.upload(path, blob);
+    for (let i = 1; ; i++) { try { await api.upload(path, blob); break; } catch (e) { if (i >= 3) throw e; await new Promise((r) => setTimeout(r, 1500 * i)); } } // la cobertura del móvil a veces falla
     try { S.daily_photos.unshift(await api.insert('daily_photos', { day: ts, path, attempt })); }
     catch (e) { await api.removeFile(path).catch(() => {}); throw e; }
+    pend.del();
     S.daily_photos = await api.loadTable('daily_photos');
     await refreshPosted(); await loadUrls(); render();
     toast(partner && postedToday.includes(partner.id) ? `¡Subida! Ya puedes ver la de ${partner.name}` : '¡Subida!');
-  } catch (e) { toast('No se ha podido subir: ' + e.message); }
+  } catch (e) { toast(api.mode !== 'demo' ? 'No se ha podido subir, pero la foto está guardada en el móvil: la subiré en cuanto haya conexión' : 'No se ha podido subir: ' + e.message); }
 }
 
 /* ================= formularios ================= */
