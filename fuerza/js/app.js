@@ -24,14 +24,14 @@ const MUSCLES = ['Pecho', 'Espalda', 'Tríceps', 'Bíceps', 'Cuádriceps', 'Femo
 const PETALO = { Cardio: 'Cinta' }; // nombre del músculo en el gimnasio de Pétalo
 // [clave, nombre, músculo, estándar, con peso corporal, tipo ('tiempo' | 'cardio'; por defecto kilos y repeticiones)]
 const EX = [
-  ['pecdeck', 'Aperturas en pec deck', 'Pecho'], ['inclbarra', 'Press inclinado con barra', 'Pecho'], ['banca', 'Press de banca', 'Pecho', 'bench'], ['inclinado', 'Press inclinado con mancuernas', 'Pecho'], ['pressmaq', 'Press de pecho en máquina', 'Pecho'], ['aperturas', 'Aperturas', 'Pecho'], ['cruces', 'Cruces en polea', 'Pecho'], ['fondos', 'Fondos', 'Pecho', null, true],
-  ['jalonbarra', 'Jalón al pecho con barra', 'Espalda'], ['remoneutro', 'Remo neutro en máquina', 'Espalda'], ['remot', 'Remo en T sentado en máquina', 'Espalda'], ['dominadas', 'Dominadas', 'Espalda', null, true], ['jalon', 'Jalón al pecho', 'Espalda'], ['remobarra', 'Remo con barra', 'Espalda', 'row'], ['remopolea', 'Remo en polea', 'Espalda'], ['remomanc', 'Remo con mancuerna', 'Espalda'], ['muerto', 'Peso muerto', 'Espalda', 'deadlift'],
-  ['triunipolea', 'Extensión de tríceps unilateral en polea', 'Tríceps'], ['katana', 'Extensión katana en polea doble', 'Tríceps'], ['frances', 'Press francés', 'Tríceps'], ['extpolea', 'Extensión en polea', 'Tríceps'], ['fondosbanco', 'Fondos en banco', 'Tríceps', null, true],
-  ['curlbarra', 'Curl con barra', 'Bíceps', 'curl'], ['curlmanc', 'Curl de bíceps con mancuernas', 'Bíceps'], ['martillo', 'Curl martillo', 'Bíceps'], ['predicador', 'Curl predicador en máquina', 'Bíceps'], ['curlpolea', 'Curl en polea', 'Bíceps'],
-  ['sentadilla', 'Sentadilla', 'Cuádriceps', 'squat'], ['prensa', 'Prensa', 'Cuádriceps'], ['extcuad', 'Extensión de cuádriceps', 'Cuádriceps'], ['zancadas', 'Zancadas', 'Cuádriceps'], ['bulgara', 'Sentadilla búlgara', 'Cuádriceps'], ['hack', 'Sentadilla hack', 'Cuádriceps'],
-  ['curlfem', 'Curl femoral en máquina', 'Femoral'], ['rumano', 'Peso muerto rumano', 'Femoral'], ['hipthrust', 'Hip thrust', 'Femoral'],
-  ['gemelospie', 'Elevación de gemelos de pie', 'Gemelos'], ['gemelossent', 'Gemelos sentado', 'Gemelos'],
-  ['abductores', 'Máquina de abductores', 'Abductores'], ['aductores', 'Máquina de aductores', 'Aductores'],
+  ['pecdeck', 'Aperturas en pec deck', 'Pecho', 'chestfly'], ['inclbarra', 'Press inclinado con barra', 'Pecho', 'incline'], ['banca', 'Press de banca', 'Pecho', 'bench'], ['inclinado', 'Press inclinado con mancuernas', 'Pecho'], ['pressmaq', 'Press de pecho en máquina', 'Pecho'], ['aperturas', 'Aperturas', 'Pecho'], ['cruces', 'Cruces en polea', 'Pecho'], ['fondos', 'Fondos', 'Pecho', null, true],
+  ['jalonbarra', 'Jalón al pecho con barra', 'Espalda', 'latpull'], ['remoneutro', 'Remo neutro en máquina', 'Espalda', 'machinerow'], ['remot', 'Remo en T sentado en máquina', 'Espalda', 'tbar'], ['dominadas', 'Dominadas', 'Espalda', null, true], ['jalon', 'Jalón al pecho', 'Espalda', 'latpull'], ['remobarra', 'Remo con barra', 'Espalda', 'row'], ['remopolea', 'Remo en polea', 'Espalda'], ['remomanc', 'Remo con mancuerna', 'Espalda'], ['muerto', 'Peso muerto', 'Espalda', 'deadlift'],
+  ['triunipolea', 'Extensión de tríceps unilateral en polea', 'Tríceps', 'pushdown'], ['katana', 'Extensión katana en polea doble', 'Tríceps', 'overheadext'], ['frances', 'Press francés', 'Tríceps'], ['extpolea', 'Extensión en polea', 'Tríceps', 'pushdown'], ['fondosbanco', 'Fondos en banco', 'Tríceps', null, true],
+  ['curlbarra', 'Curl con barra', 'Bíceps', 'curl'], ['curlmanc', 'Curl de bíceps con mancuernas', 'Bíceps', 'dbcurl'], ['martillo', 'Curl martillo', 'Bíceps', 'hammer'], ['predicador', 'Curl predicador en máquina', 'Bíceps', 'machinecurl'], ['curlpolea', 'Curl en polea', 'Bíceps'],
+  ['sentadilla', 'Sentadilla', 'Cuádriceps', 'squat'], ['prensa', 'Prensa', 'Cuádriceps', 'legpress'], ['extcuad', 'Extensión de cuádriceps', 'Cuádriceps', 'legext'], ['zancadas', 'Zancadas', 'Cuádriceps'], ['bulgara', 'Sentadilla búlgara', 'Cuádriceps'], ['hack', 'Sentadilla hack', 'Cuádriceps', 'hack'],
+  ['curlfem', 'Curl femoral en máquina', 'Femoral', 'legcurl'], ['rumano', 'Peso muerto rumano', 'Femoral'], ['hipthrust', 'Hip thrust', 'Femoral'],
+  ['gemelospie', 'Elevación de gemelos de pie', 'Gemelos', 'calf'], ['gemelossent', 'Gemelos sentado', 'Gemelos'],
+  ['abductores', 'Máquina de abductores', 'Abductores', 'abduct'], ['aductores', 'Máquina de aductores', 'Aductores', 'adduct'],
   ['militar', 'Press militar', 'Hombro', 'ohp'], ['laterales', 'Elevaciones laterales', 'Hombro'], ['pajarospec', 'Pájaros en pec deck (aperturas inversas)', 'Hombro'], ['pajaros', 'Pájaros con mancuernas', 'Hombro'], ['facepull', 'Face pull', 'Hombro'],
   ['abmaq', 'Crunch en máquina de abdominales', 'Abdominales'], ['plancha', 'Plancha', 'Abdominales', null, false, 'tiempo'], ['crunchpolea', 'Crunch en polea', 'Abdominales'], ['piernas', 'Elevación de piernas', 'Abdominales', null, true],
   ['cinta', 'Cinta (andar o correr)', 'Cardio', null, false, 'cardio'], ['bici', 'Bici estática', 'Cardio', null, false, 'cardio'], ['eliptica', 'Elíptica', 'Cardio', null, false, 'cardio'],
@@ -44,12 +44,31 @@ const STD = {
   ohp: { h: [29, 44, 62, 84, 107], m: [13, 21, 33, 46, 61] },
   row: { h: [43, 62, 87, 116, 147], m: [18, 30, 44, 62, 82] },
   curl: { h: [19, 30, 45, 62, 82], m: [8, 15, 24, 36, 50] },
+  chestfly: { h: [37, 58, 85, 118, 154], m: [13, 24, 40, 59, 80] },
+  incline: { h: [43, 63, 86, 114, 144], m: [15, 27, 43, 63, 85] },
+  pushdown: { h: [19, 34, 54, 79, 107], m: [9, 18, 30, 45, 62] },
+  overheadext: { h: [12, 24, 41, 62, 86], m: [6, 12, 22, 34, 47] },
+  latpull: { h: [42, 60, 82, 107, 134], m: [23, 34, 47, 63, 80] },
+  machinerow: { h: [41, 67, 100, 141, 186], m: [21, 35, 53, 75, 100] },
+  tbar: { h: [33, 54, 81, 113, 148], m: [15, 28, 44, 65, 88] },
+  hammer: { h: [9, 15, 23, 32, 43], m: [5, 8, 12, 18, 23] },
+  dbcurl: { h: [7, 13, 21, 31, 42], m: [4, 7, 12, 18, 25] },
+  machinecurl: { h: [22, 37, 55, 78, 103], m: [9, 17, 27, 40, 55] },
+  hack: { h: [58, 99, 152, 217, 289], m: [26, 53, 92, 142, 200] },
+  legcurl: { h: [35, 55, 80, 110, 143], m: [20, 32, 49, 69, 92] },
+  adduct: { h: [38, 64, 99, 142, 190], m: [23, 42, 67, 98, 133] },
+  abduct: { h: [34, 59, 92, 132, 178], m: [27, 46, 71, 102, 136] },
+  calf: { h: [43, 82, 137, 205, 284], m: [22, 49, 89, 140, 200] },
+  legpress: { h: [96, 153, 227, 316, 414], m: [52, 94, 151, 222, 302] },
+  legext: { h: [43, 68, 99, 137, 179], m: [23, 39, 61, 88, 119] },
 };
+// Ejercicios a un brazo comparados con el estándar a dos brazos
+const MULT = { triunipolea: 2 };
 const LEVELS = ['Principiante', 'Novato', 'Intermedio', 'Avanzado', 'Élite'], PCTS = [5, 20, 50, 80, 95];
 const e1rm = (kg, reps) => (reps <= 1 ? kg : kg * (1 + reps / 30));
-function level(std, kg, reps) {
+function level(std, kg, reps, key) {
   const st = STD[std]?.[S.set?.sex || 'h']; if (!st || !(kg > 0)) return null;
-  const x = e1rm(kg, reps), pts = [[0, 0], ...st.map((v, i) => [v, PCTS[i]])];
+  const x = e1rm(kg, reps) * (MULT[key] || 1), pts = [[0, 0], ...st.map((v, i) => [v, PCTS[i]])];
   let pct;
   if (x >= st[4]) pct = 95 + 4.9 * (1 - Math.exp(-(x - st[4]) / (st[4] - st[3])));
   else for (let i = 1; i < pts.length; i++) if (x < pts[i][0]) { const [a, pa] = pts[i - 1], [b, pb] = pts[i]; pct = pa + ((x - a) / (b - a)) * (pb - pa); break; }
@@ -144,47 +163,73 @@ function xpCalc(rows) {
   return { mus, days, total };
 }
 // Muñeco propio (frente y espalda). Cada zona es un músculo.
-const BASE = '#4b5657';
-function bodySvg(mus) {
-  const c = (m) => { const v = mus[m]; return LCOL(v ? lvlOf(v.xp) : 0, v?.xp || 0); };
-  const z = (m, d) => `<g data-act="muscle" data-m="${m}" style="cursor:pointer"><title>${m}</title>${d.replace(/FILL/g, c(m))}</g>`;
-  const sil = (dx) => `<g fill="${BASE}"><circle cx="${100 + dx}" cy="34" r="17"/><rect x="${92 + dx}" y="48" width="16" height="14" rx="4"/><path d="M${64 + dx} 66 Q${100 + dx} 56 ${136 + dx} 66 L${142 + dx} 120 L${128 + dx} 200 L${72 + dx} 200 L${58 + dx} 120 Z"/><path d="M${52 + dx} 80 L${66 + dx} 74 L${66 + dx} 150 L${56 + dx} 200 L${42 + dx} 198 L${44 + dx} 140 Z"/><path d="M${148 + dx} 80 L${134 + dx} 74 L${134 + dx} 150 L${144 + dx} 200 L${158 + dx} 198 L${156 + dx} 140 Z"/><path d="M${72 + dx} 196 L${99 + dx} 200 L${97 + dx} 380 L${76 + dx} 380 L${68 + dx} 280 Z"/><path d="M${128 + dx} 196 L${101 + dx} 200 L${103 + dx} 380 L${124 + dx} 380 L${132 + dx} 280 Z"/></g>`;
-  const front = sil(0)
-    + z('Hombro', '<ellipse cx="63" cy="82" rx="13" ry="12" fill="FILL"/><ellipse cx="137" cy="82" rx="13" ry="12" fill="FILL"/>')
-    + z('Pecho', '<path d="M72 80 Q99 72 99 82 L99 110 Q82 116 70 106 Z" fill="FILL"/><path d="M128 80 Q101 72 101 82 L101 110 Q118 116 130 106 Z" fill="FILL"/>')
-    + z('Bíceps', '<ellipse cx="56" cy="118" rx="8" ry="20" fill="FILL"/><ellipse cx="144" cy="118" rx="8" ry="20" fill="FILL"/>')
-    + z('Abdominales', '<rect x="85" y="116" width="30" height="66" rx="9" fill="FILL"/><path d="M85 138 H115 M85 160 H115 M100 118 V180" stroke="#1d2b2c" stroke-width="1.5" opacity=".45"/>')
-    + z('Cuádriceps', '<ellipse cx="83" cy="238" rx="14" ry="38" fill="FILL"/><ellipse cx="117" cy="238" rx="14" ry="38" fill="FILL"/>')
-    + z('Aductores', '<path d="M95 206 L99 206 L98 262 L91 250 Z" fill="FILL"/><path d="M105 206 L101 206 L102 262 L109 250 Z" fill="FILL"/>');
-  const back = sil(200)
-    + z('Espalda', '<path d="M272 72 L328 72 L324 120 L314 168 L300 176 L286 168 L276 120 Z" fill="FILL"/>')
-    + z('Hombro', '<ellipse cx="263" cy="82" rx="13" ry="12" fill="FILL"/><ellipse cx="337" cy="82" rx="13" ry="12" fill="FILL"/>')
-    + z('Tríceps', '<ellipse cx="256" cy="118" rx="8" ry="20" fill="FILL"/><ellipse cx="344" cy="118" rx="8" ry="20" fill="FILL"/>')
-    + z('Abductores', '<ellipse cx="286" cy="206" rx="15" ry="15" fill="FILL"/><ellipse cx="314" cy="206" rx="15" ry="15" fill="FILL"/>')
-    + z('Femoral', '<ellipse cx="284" cy="256" rx="13" ry="30" fill="FILL"/><ellipse cx="316" cy="256" rx="13" ry="30" fill="FILL"/>')
-    + z('Gemelos', '<ellipse cx="285" cy="320" rx="10" ry="24" fill="FILL"/><ellipse cx="315" cy="320" rx="10" ry="24" fill="FILL"/>');
-  return `<svg viewBox="30 10 340 380" class="body" role="img" aria-label="Muñeco con el nivel de cada músculo">${front}${back}<text x="100" y="398" fill="#9aa7a8" font-size="11" text-anchor="middle">Frente</text><text x="300" y="398" fill="#9aa7a8" font-size="11" text-anchor="middle">Espalda</text></svg>`;
+/* ---- rangos de fuerza (inspirado en Symmetry): cada ejercicio tiene rango por tu mejor marca; cada músculo, la media de sus ejercicios ---- */
+const TIERS = [[0, 'Madera', '#8a6a4a'], [5, 'Hierro', '#7d8a8c'], [20, 'Bronce', '#c07a3c'], [35, 'Plata', '#c3ccd0'], [50, 'Oro', '#e5b532'], [65, 'Platino', '#5fd6c4'], [80, 'Diamante', '#5aa8ff'], [90, 'Maestro', '#b07cff'], [95, 'Leyenda', '#ff5e7a']];
+const tierOf = (p) => TIERS.reduce((a, t) => (p >= t[0] ? t : a), TIERS[0]);
+const nextTier = (p) => TIERS.find((t) => t[0] > p) || null;
+function e1For(std, pct, key) { // 1RM que hace falta para un percentil
+  const st = STD[std]?.[S.set?.sex || 'h']; if (!st) return null;
+  const pts = [[0, 0], ...st.map((v, i) => [v, PCTS[i]])];
+  for (let i = 1; i < pts.length; i++) if (pct <= pts[i][1]) { const [a, pa] = pts[i - 1], [b, pb] = pts[i]; return (a + ((pct - pa) / (pb - pa)) * (b - a)) / (MULT[key] || 1); }
+  return null;
 }
+function ranks(rows, own) {
+  const ex = {};
+  for (const s of rows) {
+    if (s.extra && !s.extra.pr) continue;
+    const e = exOf(s.ex); if (!e?.std) continue;
+    const p = own ? level(e.std, +s.kg, s.reps, e.key)?.pct : s.pct != null ? +s.pct : null; if (p == null) continue;
+    if (!ex[s.ex] || p > ex[s.ex].pct) ex[s.ex] = { pct: p, set: s, e };
+  }
+  const mus = {};
+  for (const v of Object.values(ex)) (mus[v.e.muscle] = mus[v.e.muscle] || []).push(v.pct);
+  for (const m in mus) { const l = mus[m].sort((a, b) => b - a).slice(0, 3); mus[m] = { pct: sum(l) / l.length, n: mus[m].length }; }
+  const ms = Object.values(mus).map((x) => x.pct);
+  return { ex, mus, overall: ms.length ? sum(ms) / ms.length : null };
+}
+// Muñeco propio, frente y espalda. Cada zona es un músculo; el resto es el cuerpo.
+function bodySvg(colorOf) {
+  const B = '#5d6869', st = 'stroke="#d5dede" stroke-width="1" stroke-linejoin="round"';
+  const z = (m, d) => `<path data-act="muscle" data-m="${m}" d="${d}" fill="${m ? colorOf(m) : B}" ${st} style="${m ? 'cursor:pointer' : ''}"><title>${m || ''}</title></path>`;
+  const mirror = (h) => h + `<g transform="translate(200,0) scale(-1,1)">${h}</g>`;
+  const arm = (mus) => z(mus, 'M50 96 Q45 115 49 131 Q56 138 62 131 Q66 115 64 100 Z') + z('', 'M48 136 Q40 160 42 186 L52 188 Q60 162 61 136 Z') + z('', 'M41 188 Q38 200 44 206 Q52 206 53 190 Z');
+  const legBase = z('', 'M75 300 Q70 340 76 382 L88 382 Q92 340 89 300 Z') + z('', 'M73 382 L90 382 L93 393 L69 393 Z') + `<ellipse cx="81" cy="292" rx="8" ry="7" fill="${B}" ${st}/>`;
+  const frontHalf = z('Espalda', 'M91 60 Q80 64 70 68 L90 70 Z') + z('Hombro', 'M70 68 Q54 70 50 92 Q52 102 60 100 Q64 86 77 75 Z')
+    + z('Pecho', 'M77 74 Q90 70 99 74 L99 104 Q88 112 74 106 Q66 98 68 88 Q70 80 77 74 Z') + z('Abdominales', 'M70 107 Q78 112 86 114 L87 170 Q78 166 74 156 Q68 132 70 107 Z')
+    + arm('Bíceps') + z('Cuádriceps', 'M74 196 Q66 236 72 280 Q80 290 90 284 Q97 250 94 205 Q86 200 74 196 Z') + z('Aductores', 'M94 205 Q99 208 99 214 L98 258 Q93 250 92 230 Z') + legBase;
+  const backHalf = z('Hombro', 'M70 68 Q54 70 50 92 Q52 102 60 100 Q64 86 77 75 Z') + z('Espalda', 'M70 88 Q68 120 80 150 L99 162 L99 112 L84 94 Z')
+    + arm('Tríceps') + z('Abductores', 'M75 178 Q70 204 84 212 Q98 214 99 196 L99 180 Q88 174 75 178 Z') + z('Femoral', 'M73 214 Q66 250 74 284 Q84 292 93 282 Q98 250 96 216 Z')
+    + z('', 'M75 300 Q70 340 76 382 L88 382 Q92 340 89 300 Z') + z('Gemelos', 'M73 298 Q66 326 76 358 Q84 364 89 352 Q93 326 89 298 Z') + z('', 'M73 382 L90 382 L93 393 L69 393 Z') + `<ellipse cx="81" cy="292" rx="8" ry="7" fill="${B}" ${st}/>`;
+  const head = `<ellipse cx="100" cy="35" rx="15" ry="19" fill="${B}" ${st}/>` + z('', 'M92 52 L108 52 L110 64 L90 64 Z');
+  const front = head + mirror(frontHalf) + z('Abdominales', 'M87 112 Q100 116 113 112 L112 172 Q100 182 88 172 Z') + `<path d="M88 132 H112 M88 151 H112 M100 114 V178" stroke="#1b2627" stroke-width="1.4" opacity=".5"/>` + z('', 'M76 172 Q100 194 124 172 L126 196 Q100 206 74 196 Z');
+  const back = head + z('Espalda', 'M86 56 Q100 62 114 56 L132 70 L116 92 L100 110 L84 92 L68 70 Z') + mirror(backHalf) + z('Espalda', 'M86 154 L114 154 L113 177 L87 177 Z');
+  return `<svg viewBox="30 10 350 400" class="body" role="img" aria-label="Muñeco con el rango de cada músculo">${front}<g transform="translate(210,0)">${back}</g><text x="100" y="408" fill="#9aa7a8" font-size="11" text-anchor="middle">Frente</text><text x="310" y="408" fill="#9aa7a8" font-size="11" text-anchor="middle">Espalda</text></svg>`;
+}
+const tierBadge = (p) => { const t = tierOf(p); return `<span class="tier" style="--t:${t[2]}">${t[1]} · ${Math.round(p)}</span>`; };
 function charCard(rows, own = true) {
-  const X = xpCalc(rows), lv = lvlOf(X.total), next = xpFor(lv + 1), cur = xpFor(lv);
-  const list = MUSCLES.filter((m) => m !== 'Cardio').map((m) => ({ m, ...(X.mus[m] || { xp: 0, sets: 0, prs: 0 }) })).sort((a, b) => b.xp - a.xp);
-  return `<section class="card game"><div class="row sb"><div><div class="small" style="color:#9aa7a8">${own ? 'Tu personaje' : 'Personaje'}</div><b style="font-size:22px">Nivel ${lv} · ${rankOf(lv)}</b></div><span class="lvl" style="background:#2f5d5e;color:#fff">${Math.round(X.total).toLocaleString('es-ES')} XP</span></div>
-    <div class="bar" style="margin:8px 0 2px;background:#2b3a3b;border-color:#3b4b4c"><i style="width:${((X.total - cur) / (next - cur)) * 100}%;background:linear-gradient(90deg,#4fb89f,#e0b030)"></i></div><div class="small" style="color:#9aa7a8">${Math.round(next - X.total)} XP para el nivel ${lv + 1}</div>
-    ${bodySvg(X.mus)}
-    <div class="mgrid">${list.map((x) => { const l = lvlOf(x.xp); return `<button data-act="muscle" data-m="${x.m}"><i style="background:${LCOL(l, x.xp)}"></i>${x.m}<b>${x.xp ? 'Nv ' + l : '—'}</b></button>`; }).join('')}</div>
-    ${own ? '<p class="small" style="color:#9aa7a8;margin:8px 0 0">Cada serie da experiencia al músculo que trabaja: más cuantos más kilos × repeticiones. Si superas tu mejor marca en un ejercicio, +40 XP de récord. Toca un músculo para verlo.</p>' : ''}</section>`;
+  const R = ranks(rows, own), X = xpCalc(rows), lv = lvlOf(X.total), next = xpFor(lv + 1), cur = xpFor(lv);
+  const colorOf = (m) => (R.mus[m] ? tierOf(R.mus[m].pct)[2] : X.mus[m]?.xp ? '#3f7d74' : '#5d6869');
+  const list = MUSCLES.filter((m) => m !== 'Cardio').map((m) => ({ m, r: R.mus[m], xp: X.mus[m]?.xp || 0 })).sort((a, b) => (b.r?.pct ?? -1) - (a.r?.pct ?? -1) || b.xp - a.xp);
+  const ov = R.overall, t = ov != null ? tierOf(ov) : null, nt = ov != null ? nextTier(ov) : null;
+  return `<section class="card game"><div class="row sb"><div><div class="small" style="color:#9aa7a8">${own ? 'Tu rango de fuerza' : 'Rango de fuerza'}</div><b style="font-size:24px;color:${t ? t[2] : '#fff'}">${t ? `${t[1]} · ${Math.round(ov)} pts` : 'Sin rango aún'}</b></div><span class="lvl" style="background:#2f5d5e;color:#fff">Nv ${lv} · ${rankOf(lv)}</span></div>
+    ${nt ? `<div class="small" style="color:#9aa7a8;margin-top:2px">Siguiente rango: ${nt[1]} a ${nt[0]} pts</div>` : ''}
+    ${bodySvg(colorOf)}
+    <div class="tiers">${TIERS.map((x) => `<span style="--t:${x[2]}">${x[1]}</span>`).join('')}</div>
+    <div class="mgrid">${list.map((x) => `<button data-act="muscle" data-m="${x.m}"><i style="background:${colorOf(x.m)}"></i>${x.m}<b>${x.r ? tierOf(x.r.pct)[1] + ' ' + Math.round(x.r.pct) : x.xp ? 'sin rango' : '—'}</b></button>`).join('')}</div>
+    <div class="small" style="color:#9aa7a8;margin-top:10px">Constancia: nivel ${lv} · ${Math.round(X.total).toLocaleString('es-ES')} XP</div><div class="bar" style="margin:4px 0 0;background:#2b3a3b;border-color:#3b4b4c"><i style="width:${((X.total - cur) / (next - cur)) * 100}%;background:linear-gradient(90deg,#3a9c86,#e5b532)"></i></div>
+    ${own ? '<p class="small" style="color:#9aa7a8;margin:10px 0 0">El rango de cada ejercicio sale de tu mejor serie (1RM estimado) frente a quienes entrenan ese ejercicio: solo sube cuando levantas más peso o haces más repeticiones. El de cada músculo es la media de sus mejores ejercicios, y el general, la media de tus músculos. La constancia (XP) sube con cada serie que haces. Toca un músculo para ver qué te falta para el siguiente rango.</p>' : ''}</section>`;
 }
 function prTable() {
   const rows = mine(), best = {};
   rows.filter((x) => !x.extra || x.extra.pr).forEach((x) => { const b = best[x.ex]; if (!b || e1rm(+x.kg, x.reps) > e1rm(+b.kg, b.reps)) best[x.ex] = x; });
   const all = [...EX.map((e) => exOf(e[0])), ...S.custom.map((c) => exOf('c_' + c.id))].filter((e) => e.type === 'kg');
   return `<section class="card"><h2>📝 Tus PR</h2><p class="small mute" style="margin:0 0 8px">Si ya sabes tu mejor marca en un ejercicio, ponla aquí aunque no lo hayas hecho hoy: tu personaje gana experiencia y la app la usa para saber cuándo baten récord tus series. No cuenta como entreno del día.</p>
-    ${MUSCLES.filter((m) => m !== 'Cardio').map((m) => { const l = all.filter((e) => e.muscle === m); if (!l.length) return ''; return `<div class="small b mute" style="margin:12px 0 2px">${m}</div><ul class="lst">${l.map((e) => { const b = best[e.key], lv = b && e.std ? level(e.std, +b.kg, b.reps) : null; return `<li><button data-act="pr" data-k="${e.key}" class="row" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:42px;padding:0;color:var(--ink);gap:8px"><span style="flex:1">${esc(e.name)}</span>${b ? `<span style="text-align:right"><b>${f1(+b.kg)} kg × ${b.reps}</b><br><span class="small mute">1RM ≈ ${f1(e1rm(+b.kg, b.reps))} kg${b.extra?.pr ? ' · puesto a mano' : ''}</span></span>` : '<span class="small mute">＋ poner PR</span>'}</button>${badge(lv)}</li>`; }).join('')}</ul>`; }).join('')}</section>`;
+    ${MUSCLES.filter((m) => m !== 'Cardio').map((m) => { const l = all.filter((e) => e.muscle === m); if (!l.length) return ''; return `<div class="small b mute" style="margin:12px 0 2px">${m}</div><ul class="lst">${l.map((e) => { const b = best[e.key], lv = b && e.std ? level(e.std, +b.kg, b.reps, e.key) : null; return `<li><button data-act="pr" data-k="${e.key}" class="row" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:42px;padding:0;color:var(--ink);gap:8px"><span style="flex:1">${esc(e.name)}</span>${b ? `<span style="text-align:right"><b>${f1(+b.kg)} kg × ${b.reps}</b><br><span class="small mute">1RM ≈ ${f1(e1rm(+b.kg, b.reps))} kg${b.extra?.pr ? ' · puesto a mano' : ''}</span></span>` : '<span class="small mute">＋ poner PR</span>'}</button>${badge(lv)}</li>`; }).join('')}</ul>`; }).join('')}</section>`;
 }
 function prSheet(key) {
   const e = exOf(key), old = [...mine()].reverse().find((x) => x.ex === key && isPr(x));
   let kg = old ? +old.kg : '', reps = old ? old.reps : 1;
-  const upd = (m) => { const l = e.std && kg > 0 && reps > 0 ? level(e.std, kg, reps) : null; m.querySelector('#res').innerHTML = kg > 0 && reps > 0 ? `1RM estimado: <b>${f1(e1rm(kg, reps))} kg</b> · +${30 + Math.round(e1rm(kg, reps))} XP para ${esc(e.muscle)} ${l ? '<div style="margin-top:6px">' + badge(l) + '</div>' : ''}` : ''; };
+  const upd = (m) => { const l = e.std && kg > 0 && reps > 0 ? level(e.std, kg, reps, e.key) : null; m.querySelector('#res').innerHTML = kg > 0 && reps > 0 ? `1RM estimado: <b>${f1(e1rm(kg, reps))} kg</b> · +${30 + Math.round(e1rm(kg, reps))} XP para ${esc(e.muscle)} ${l ? '<div style="margin-top:6px">' + badge(l) + '</div>' : ''}` : ''; };
   modal(`<h2>📝 PR · ${esc(e.name)}</h2><p class="small mute" style="margin-top:-6px">Tu mejor serie: el peso y las repeticiones que hiciste (1 si fue a una sola).</p>
     <div class="row" style="gap:10px"><div style="flex:1"><label class="f-l">Peso (kg)</label><input class="f" id="kg" inputmode="decimal" value="${kg === '' ? '' : f1(kg).replace('.', ',')}"></div><div style="flex:1"><label class="f-l">Repeticiones</label><input class="f" id="rp" inputmode="numeric" value="${reps}"></div></div>
     <div id="res" style="margin-top:10px"></div>
@@ -195,7 +240,7 @@ function prSheet(key) {
     if (old) m.querySelector('#del').onclick = () => { closeModal(); run(() => sb.from('fuerza_sets').delete().eq('id', old.id).then(ok), 'PR quitado'); };
     m.querySelector('#ok').onclick = () => {
       if (!(kg > 0) || !(reps >= 1 && reps <= 100)) return toast('Pon peso y repeticiones');
-      const l = e.std ? level(e.std, kg, reps) : null, lvB = lvlOf(xpCalc(mine()).mus[e.muscle]?.xp || 0);
+      const l = e.std ? level(e.std, kg, reps, e.key) : null, lvB = lvlOf(xpCalc(mine()).mus[e.muscle]?.xp || 0);
       const row = { kg, reps, vol: 0, pct: l ? Math.round(l.pct * 10) / 10 : null, extra: { pr: true } };
       closeModal();
       run(() => (old ? sb.from('fuerza_sets').update(row).eq('id', old.id) : sb.from('fuerza_sets').insert({ ...row, day: ds(today()), ex: key, name: e.name, muscle: e.muscle })).then(ok), 'PR guardado 🏆').then(() => {
@@ -228,8 +273,8 @@ function dayBlocks(rows, own, showLvl) {
     const e = exOf(k) || { name: sets[0].name, std: null };
     const best = sets.reduce((b, s) => (!b || e1rm(+s.kg, s.reps) > e1rm(+b.kg, b.reps) ? s : b), null);
     if (best.extra) e.std = null;
-    const lvl = own ? (e.std ? level(e.std, +best.kg, best.reps) : null) : best.pct != null ? { pct: +best.pct, lv: LEVELS[PCTS.reduce((a, p, i) => (+best.pct >= p ? i : a), 0)] } : null;
-    return `<div style="margin:10px 0 4px" class="row sb"><b>${esc(e.name)}</b>${badge(lvl, showLvl)}</div><ul class="lst">${sets.map((s, i) => `<li><span class="small mute" style="width:56px">${s.extra?.min != null ? '' : 'Serie ' + (i + 1)}</span><span style="flex:1">${setTxt(s)}</span>${own ? `<button class="x" data-act="delSet" data-id="${s.id}" aria-label="Borrar serie">🗑️</button>` : ''}</li>`).join('')}</ul>${own && e.type !== 'cardio' ? `<div class="row" style="gap:6px;margin-top:4px">${e.type === 'kg' || !e.type ? `<button class="btn" data-act="repeat" data-k="${k}" style="min-height:38px">⚡ Repetir ${f1(+sets.at(-1).kg)}×${sets.at(-1).reps}</button>` : ''}<button class="btn2" data-act="add" data-k="${k}" style="min-height:38px">➕ Otra serie distinta</button></div>` : ''}`;
+    const lvl = own ? (e.std ? level(e.std, +best.kg, best.reps, e.key) : null) : best.pct != null ? { pct: +best.pct, lv: LEVELS[PCTS.reduce((a, p, i) => (+best.pct >= p ? i : a), 0)] } : null;
+    return `<div style="margin:10px 0 4px" class="row sb"><b>${esc(e.name)}</b>${badge(lvl, showLvl)}</div><ul class="lst">${sets.map((s, i) => `<li><span class="small mute" style="width:56px">${s.extra?.min != null ? '' : 'Serie ' + (i + 1)}</span><span style="flex:1">${setTxt(s)}</span>${own ? `<button class="x" data-act="delSet" data-id="${s.id}" aria-label="Borrar serie">🗑️</button>` : ''}</li>`).join('')}</ul>${own && e.type !== 'cardio' ? `<button class="btn2" data-act="add" data-k="${k}" style="min-height:38px;margin-top:4px">➕ Otra serie</button>` : ''}`;
   }).join('');
 }
 
@@ -282,7 +327,7 @@ function timeSheet(key, e, prev) {
 }
 async function saveSet(key, e, kg, reps, extra, msg) {
   const lvBefore = lvlOf(xpCalc(mine()).mus[e.muscle]?.xp || 0), allBefore = lvlOf(xpCalc(mine()).total);
-  const l = e.std && !extra ? level(e.std, kg, reps) : null, d = ds(today()), pm = PETALO[e.muscle] || e.muscle;
+  const l = e.std && !extra ? level(e.std, kg, reps, e.key) : null, d = ds(today()), pm = PETALO[e.muscle] || e.muscle;
   await run(async () => {
     ok(await sb.from('fuerza_sets').insert({ day: d, ex: key, name: e.name, muscle: e.muscle, kg, reps, vol: extra ? 0 : kg * reps, pct: l ? Math.round(l.pct * 10) / 10 : null, extra: extra || null }));
     const g = S.gym.find((x) => x.day === d), cur = g?.data?.done ? g.data.type || [] : [];
@@ -297,7 +342,7 @@ function setSheet(key) {
   if (e.type === 'cardio') return cardioSheet(key, e, prev);
   if (e.type === 'tiempo') return timeSheet(key, e, prev);
   let kg = prev ? +prev.kg : '', reps = prev ? prev.reps : 10;
-  const upd = (m) => { const l = e.std ? level(e.std, kg, reps) : null; m.querySelector('#res').innerHTML = kg > 0 && reps > 0 ? `<b>${kgs(kg * reps)}</b> levantados en esta serie${l ? `<div style="margin-top:6px">${badge(l)} <span class="small mute">1RM estimado: ${f1(l.e1)} kg</span></div>` : ''}` : ''; };
+  const upd = (m) => { const l = e.std ? level(e.std, kg, reps, e.key) : null; m.querySelector('#res').innerHTML = kg > 0 && reps > 0 ? `<b>${kgs(kg * reps)}</b> levantados en esta serie${l ? `<div style="margin-top:6px">${badge(l)} <span class="small mute">1RM estimado: ${f1(l.e1)} kg</span></div>` : ''}` : ''; };
   const todaySets = mine().filter((x) => x.ex === key && x.day === ds(today()) && !isPr(x));
   const lastOther = [...mine()].reverse().find((x) => x.ex === key && !isPr(x) && x.day !== ds(today()));
   const hist = todaySets.length ? `<p class="small" style="margin-top:-6px"><b>Hoy llevas ${todaySets.length} ${todaySets.length === 1 ? 'serie' : 'series'}:</b> ${todaySets.map((x) => `${f1(+x.kg)}×${x.reps}`).join(' · ')}</p>` : '';
@@ -333,7 +378,7 @@ function vTotales() {
   <section class="card"><h2>💪 Por músculo</h2><div class="small b mute">Esta semana</div>${byM(wk).map(([m, v, n]) => `<div class="row sb small"><span>${m} <span class="mute">· ${n} series</span></span><b>${kgs(v)}</b></div>`).join('') || '<p class="mute small">Nada aún.</p>'}
     <div class="small b mute" style="margin-top:10px">Este mes</div>${byM(mo).map(([m, v, n]) => `<div class="row sb small"><span>${m} <span class="mute">· ${n} series</span></span><b>${kgs(v)}</b></div>`).join('') || '<p class="mute small">Nada aún.</p>'}</section>
   ${cardioCard(rows)}
-  <section class="card"><h2>🏆 Tus récords</h2>${Object.entries(recs).map(([k, r]) => { const e = exOf(k) || { name: r.best.name }; const l = e.std ? level(e.std, +r.best.kg, r.best.reps) : null; return `<div style="padding:6px 0;border-bottom:1px dashed var(--line)"><div class="row sb"><b>${esc(e.name)}</b>${badge(l)}</div><div class="small mute">Máximo: ${f1(+r.max.kg)} kg × ${r.max.reps} · mejor 1RM estimado: ${f1(e1rm(+r.best.kg, r.best.reps))} kg (${f1(+r.best.kg)} × ${r.best.reps})</div></div>`; }).join('') || '<p class="mute small">Cuando apuntes series saldrán aquí.</p>'}</section>
+  <section class="card"><h2>🏆 Tus récords</h2>${Object.entries(recs).map(([k, r]) => { const e = exOf(k) || { name: r.best.name }; const l = e.std ? level(e.std, +r.best.kg, r.best.reps, e.key) : null; return `<div style="padding:6px 0;border-bottom:1px dashed var(--line)"><div class="row sb"><b>${esc(e.name)}</b>${badge(l)}</div><div class="small mute">Máximo: ${f1(+r.max.kg)} kg × ${r.max.reps} · mejor 1RM estimado: ${f1(e1rm(+r.best.kg, r.best.reps))} kg (${f1(+r.best.kg)} × ${r.best.reps})</div></div>`; }).join('') || '<p class="mute small">Cuando apuntes series saldrán aquí.</p>'}</section>
   </div>`;
 }
 
@@ -372,12 +417,19 @@ function vAjustes() {
 }
 
 function muscleSheet(m) {
-  const rows = view === 'pareja' ? S.sets.filter((x) => x.user_id === partner()?.id) : mine();
-  const X = xpCalc(rows), v = X.mus[m] || { xp: 0, sets: 0, prs: 0 }, lv = lvlOf(v.xp), cur = xpFor(lv), next = xpFor(lv + 1);
-  const exs = {}; rows.filter((x) => x.muscle === m && (!x.extra || x.extra.pr)).forEach((x) => { const r = exs[x.ex] || (exs[x.ex] = { name: x.name, best: x }); if (e1rm(+x.kg, x.reps) > e1rm(+r.best.kg, r.best.reps)) r.best = x; });
-  modal(`<h2>${esc(m)} · nivel ${lv}</h2><p class="small mute" style="margin-top:-6px">${rankOf(lv)} · ${v.xp} XP · ${v.sets} series · ${v.prs} récords</p>
-    <div class="bar"><i style="width:${((v.xp - cur) / (next - cur)) * 100}%"></i></div><p class="small mute">${next - v.xp} XP para el nivel ${lv + 1}</p>
-    ${Object.values(exs).map((r) => `<div class="row sb small" style="padding:4px 0;border-bottom:1px dashed var(--line)"><span>${esc(r.name)}</span><b>${f1(+r.best.kg)} kg × ${r.best.reps}</b></div>`).join('') || '<p class="mute small">Aún no has entrenado este músculo.</p>'}
+  const pv = view === 'pareja', rows = pv ? S.sets.filter((x) => x.user_id === partner()?.id) : mine();
+  const R = ranks(rows, !pv), X = xpCalc(rows), v = X.mus[m] || { xp: 0, sets: 0, prs: 0 }, r = R.mus[m];
+  const exs = {}; rows.filter((x) => x.muscle === m && (!x.extra || x.extra.pr)).forEach((x) => { const q = exs[x.ex] || (exs[x.ex] = { key: x.ex, name: x.name, best: x }); if (e1rm(+x.kg, x.reps) > e1rm(+q.best.kg, q.best.reps)) q.best = x; });
+  const usualReps = (k) => { const l = rows.filter((x) => x.ex === k && !x.extra).slice(-6).map((x) => x.reps); return l.length ? Math.round(sum(l) / l.length) : 8; };
+  const rowHtml = (q) => {
+    const e = exOf(q.key) || { std: null }, rk = R.ex[q.key];
+    let goal = '';
+    if (!pv && rk) { const nt = nextTier(rk.pct); const e1 = nt ? e1For(e.std, nt[0], q.key) : null; if (e1) { const reps = usualReps(q.key), kg = Math.ceil((e1 / (1 + reps / 30)) / 2.5) * 2.5; goal = `<div class="small" style="color:var(--mute)">Para ${nt[1]}: ${f1(kg)} kg × ${reps} (1RM ≈ ${f1(e1)} kg)</div>`; } }
+    return `<div style="padding:6px 0;border-bottom:1px dashed var(--line)"><div class="row sb"><span>${esc(q.name)}</span>${rk ? tierBadge(rk.pct) : '<span class="small mute">sin rango</span>'}</div><div class="small mute">Mejor: ${f1(+q.best.kg)} kg × ${q.best.reps}</div>${goal}</div>`;
+  };
+  modal(`<h2>${esc(m)}</h2><p style="margin:-6px 0 8px">${r ? `${tierBadge(r.pct)} <span class="small mute">media de tus mejores ejercicios</span>` : '<span class="small mute">Aún sin rango: haz algún ejercicio con 🏅 de este músculo.</span>'}</p>
+    ${Object.values(exs).map(rowHtml).join('') || '<p class="mute small">Aún no has entrenado este músculo.</p>'}
+    <p class="small mute" style="margin-top:10px">Constancia: nivel ${lvlOf(v.xp)} · ${v.xp} XP · ${v.sets} series · ${v.prs} récords</p>
     <div class="foot"><button class="btn" data-act="closeM">Cerrar</button></div>`);
 }
 function routineSheet(i) {
@@ -405,7 +457,6 @@ function onClick(ev) {
   if (a === 'rNew' || a === 'rEdit') return routineSheet(a === 'rEdit' ? +b.dataset.i : null);
   if (a === 'rDel') { const R = [...(S.set.routine || [])]; if (!confirm(`¿Borrar «${R[+b.dataset.i].n}» de tu rutina?`)) return; R.splice(+b.dataset.i, 1); rday = null; return run(() => sb.from('fuerza_settings').update({ routine: R }).eq('user_id', user.id).then(ok), 'Rutina guardada'); }
   if (a === 'add') return setSheet(b.dataset.k);
-  if (a === 'repeat') { const e = exOf(b.dataset.k), l = [...mine()].reverse().find((x) => x.ex === b.dataset.k && x.day === ds(today()) && !isPr(x)); if (!e || !l) return; const n = mine().filter((x) => x.ex === b.dataset.k && x.day === ds(today()) && !isPr(x)).length + 1; return saveSet(b.dataset.k, e, +l.kg, l.reps, null, `Serie ${n}: ${f1(+l.kg)} × ${l.reps} 💪`); }
   if (a === 'delSet') { if (!confirm('¿Borrar esta serie?')) return; return run(() => sb.from('fuerza_sets').delete().eq('id', id).then(ok), 'Serie borrada'); }
   if (a === 'lvlInfo') return modal(`<h2>🏅 ${b.dataset.pct} % · ${esc(b.dataset.lv)}</h2><p>Con esta serie levantas más que el <b>${b.dataset.pct} %</b> de las personas que entrenan ese ejercicio y registran sus marcas en Strength Level.</p><p class="small mute">Calculado con tu 1RM estimado (fórmula de Epley). Entre la población general, que en su mayoría no entrena, tu posición sería bastante más alta.</p><div class="foot"><button class="btn" data-act="closeM">Vale</button></div>`);
   if (a === 'closeM') return closeModal();
