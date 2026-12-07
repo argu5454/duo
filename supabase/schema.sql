@@ -275,3 +275,4 @@ alter publication supabase_realtime add table
 -- activo_daysize, activo_moves, activo_foods (base de datos de alimentos y platos con etiqueta por 100 y raciones), activo_log (lo apuntado, con los valores calculados). Todas solo para su dueño (RLS own_*). El gimnasio se guarda en journal_entries (kind 'gym'), igual que Pétalo.
 -- fuerza (/duo/fuerza/): fuerza_settings (sexo para el nivel, share, share_level; solo su dueño), fuerza_custom (ejercicios propios),
 -- fuerza_sets (series: kg, reps, vol = kg × reps, pct = nivel calculado al apuntar). La pareja lee las series si share (private.fuerza_shares).
+-- members.notify_games / notify_music: quien juega o escucha decide si al otro le llegan sus avisos (private.notify_trigger y función spotify).

@@ -126,7 +126,7 @@ async function accessToken(t: Tok, cid: string): Promise<string | null> {
   return j.access_token;
 }
 
-async function pollUser(t: Tok, cid: string, members: { id: string; name: string; music_alerts: boolean }[]) {
+async function pollUser(t: Tok, cid: string, members: { id: string; name: string; music_alerts: boolean; notify_music?: boolean }[]) {
   const at = await accessToken(t, cid);
   if (!at) return "sin_permiso";
   const r = await fetch("https://api.spotify.com/v1/me/player/currently-playing?additional_types=track,episode", { headers: { Authorization: `Bearer ${at}` } });
@@ -168,7 +168,7 @@ async function pollUser(t: Tok, cid: string, members: { id: string; name: string
   // Aviso al otro: al empezar a escuchar tras 20 min sin música, como mucho uno por hora
   if (sessionStart && (!prev?.last_alert_at || now.getTime() - Date.parse(prev.last_alert_at) > 60 * 60_000)) {
     const me = members.find((m) => m.id === t.user_id);
-    const to = members.filter((m) => m.id !== t.user_id && m.music_alerts).map((m) => m.id);
+    const to = me?.notify_music === false ? [] : members.filter((m) => m.id !== t.user_id && m.music_alerts).map((m) => m.id); // quien escucha puede no querer avisar
     if (to.length) {
       await push(to, "Música", `${me?.name || "Tu pareja"} está escuchando ${cur.title}${cur.artists ? " · " + cur.artists : ""}`, "music-" + t.user_id);
       row.last_alert_at = now.toISOString();
@@ -181,7 +181,7 @@ async function pollUser(t: Tok, cid: string, members: { id: string; name: string
 async function pollAll(onlyStale = false) {
   const cid = await clientId();
   const { data: toks } = await sb.from("spotify_tokens").select("*");
-  const { data: members } = await sb.from("members").select("id,name,music_alerts");
+  const { data: members } = await sb.from("members").select("id,name,music_alerts,notify_music");
   const out: Record<string, string> = {};
   for (const t of (toks || []) as Tok[]) {
     if (onlyStale) {
@@ -267,9 +267,9 @@ Deno.serve(async (req) => {
         note: body.note ? String(body.note).slice(0, 200) : null };
       const { data: song, error } = await sb.from("songs").insert(row).select().single();
       if (error) throw error;
-      const { data: members } = await sb.from("members").select("id,name");
-      const name = (members || []).find((m) => m.id === uid)?.name || "Tu pareja";
-      const to = (members || []).filter((m) => m.id !== uid).map((m) => m.id);
+      const { data: members } = await sb.from("members").select("id,name,notify_music");
+      const sender = (members || []).find((m) => m.id === uid), name = sender?.name || "Tu pareja";
+      const to = sender?.notify_music === false ? [] : (members || []).filter((m) => m.id !== uid).map((m) => m.id);
       await push(to, "Una canción para ti", `${name} te ha dedicado «${row.title}»${row.artists ? " · " + row.artists : ""}`, "song", APP_URL + "#hoy");
       const lists = row.track_id && /^[A-Za-z0-9]{22}$/.test(row.track_id) ? await addToPlaylists(row.track_id) : {};
       return json({ ok: true, song, lists });

@@ -449,3 +449,7 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 /* con 3 o 4 apps el selector se desliza en el móvil */
 @media(max-width:899px){.appsw.m{display:flex;overflow-x:auto;scrollbar-width:none;max-width:100%}.appsw.m::-webkit-scrollbar{display:none}.appsw.m a{flex:none;padding:0 12px}}
 @media(min-width:900px){.appsw.d{flex-wrap:wrap;border-radius:18px}.appsw.d a{flex:1 0 40%}}
+/* interruptor de avisos al otro (juegos y música) */
+.notifrow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin:0 0 12px;padding:0 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);color:var(--ink);font:inherit;font-weight:800;font-size:14px;text-align:left}
+.notifrow b{padding:3px 12px;border-radius:999px;background:var(--wine);color:#fff;font-size:13px}
+.notifrow[aria-pressed=false] b{background:var(--line);color:var(--mute)}

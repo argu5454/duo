@@ -260,7 +260,9 @@ export function vJuegos() {
   const active = games.filter((g) => g.status === 'playing').sort((a, b) => Number(myTurn(b)) - Number(myTurn(a)));
   const done = games.filter((g) => g.status === 'done');
   const wins = (uid, kind) => done.filter((g) => g.winner === uid && (!kind || g.kind === kind)).length;
+  const on = me().notify_games !== false;
   return `<h1>Juegos</h1>
+    ${P ? `<button class="notifrow" data-act="notifyToggle" data-v="notify_games" aria-pressed="${on}"><span>${on ? '🔔' : '🔕'} Avisar a ${esc(P.name)} de mis jugadas y retos</span><b>${on ? 'Sí' : 'No'}</b></button>` : ''}
     ${table()}
     <section class="card" style="margin-top:14px"><h2>Juegos de tablero</h2><p class="small mute" style="margin:2px 0 10px">Contra ${P ? esc(P.name) : 'tu pareja'} (cada uno desde su móvil) o solo contra la máquina.</p>
       <div class="gkinds">${Object.entries(KINDS).map(([k, [n, ic, d]]) => `<div class="gkind"><span class="ic">${ic}</span><b>${n}</b><small>${d}</small>${P ? `<small class="b">Tú ${wins(me().id, k)} · ${wins(P.id, k)} ${esc(P.name)}</small>` : ''}

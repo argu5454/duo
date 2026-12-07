@@ -544,6 +544,12 @@ function topTracks(rows, n) {
   for (const r of rows) { const k = r.track_id || r.title; const e = m.get(k) || { ...r, n: 0 }; e.n++; m.set(k, e); }
   return [...m.values()].sort((a, b) => b.n - a.n || b.played_at.localeCompare(a.played_at)).slice(0, n);
 }
+// Interruptor: si le llegan al otro los avisos de lo que hago yo
+function notifyRow(k, what) {
+  if (!partner) return '';
+  const on = me[k] !== false;
+  return `<button class="notifrow" data-act="notifyToggle" data-v="${k}" aria-pressed="${on}"><span>${on ? '🔔' : '🔕'} Avisar a ${esc(partner.name)} ${what}</span><b>${on ? 'Sí' : 'No'}</b></button>`;
+}
 function vMusica() {
   const people = [me, partner].filter(Boolean);
   const d = today() + ui.mDay, dd = dDate(d);
@@ -560,7 +566,7 @@ function vMusica() {
     if (song) song.shared = both.length > 0;
   }
   const anyConnected = people.some((p) => spOf(p.id)?.connected);
-  return `<section class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><h2>Nuestras canciones</h2>${partner ? '<button class="lnk" data-act="songNew">Dedicar una</button>' : ''}</div><div class="stack" style="margin-top:10px">${songsList(30)}</div></section>
+  return `${notifyRow('notify_music', 'de mi música y mis canciones dedicadas')}<section class="card" style="margin-bottom:14px"><div class="row" style="justify-content:space-between"><h2>Nuestras canciones</h2>${partner ? '<button class="lnk" data-act="songNew">Dedicar una</button>' : ''}</div><div class="stack" style="margin-top:10px">${songsList(30)}</div></section>
   <div class="grid">
     ${!anyConnected ? `<section class="card"><h2>Música</h2><p class="small mute" style="margin:4px 0 12px">Conectad vuestro Spotify desde Ajustes y aquí se irá guardando lo que escucháis cada día.</p><button class="btn" data-act="spConnect">Conectar mi Spotify</button></section>` : ''}
     ${people.map((p) => `<section class="card"><h2 style="color:${colorOf(p.id)}">${p.id === me.id ? 'Tú' : esc(p.name)}</h2><div style="margin-top:10px">${nowPlaying(p.id, p.id === me.id ? 'Tú' : p.name).replace('aún no ha conectado', p.id === me.id ? 'aún no has conectado' : 'aún no ha conectado')}</div></section>`).join('')}
@@ -1441,6 +1447,8 @@ const ACTIONS = {
   camera: () => openCamera(),
   recTab: (_, v) => { ui.rec = v; if (v === 'mus') spRefresh(); render(); },
   mDay: (_, v) => { ui.mDay = Math.min(0, ui.mDay + Number(v)); render(); },
+  // Avisos que mando yo al otro (juegos o música): los puedo apagar para no molestar
+  notifyToggle: async (_, k) => { if (!['notify_games', 'notify_music'].includes(k)) return; const v = me[k] === false; await api.update('members', { id: me.id }, { [k]: v }); me[k] = v; toast(v ? `${partner ? partner.name : 'Tu pareja'} volverá a recibir tus avisos` : `Ya no le llegarán tus avisos de ${k === 'notify_games' ? 'juegos' : 'música'}`); render(); },
   spConnect: async (_, __, el) => { el.disabled = true; try { const r = await api.spotify('start'); location.href = r.url; } catch (err) { toast('No se ha podido conectar: ' + err.message); el.disabled = false; } },
   spOff: async (_, __, el) => { el.disabled = true; try { await api.spotify('disconnect'); S.spotify_status = await api.loadTable('spotify_status'); toast('Spotify desconectado'); closeModal(); openSettings(); render(); } catch (err) { toast('No se ha podido desconectar: ' + err.message); el.disabled = false; } },
   chatDay: (_, k) => { const ms = S.messages.filter((m) => m.day === k).sort((a, b) => a.created_at.localeCompare(b.created_at)); const dd = dDate(strDn(k)); openModal(`<h2>${dd.getDate()} de ${MES[dd.getMonth()]} ${dd.getFullYear()}</h2><div class="chat" style="max-height:65dvh">${bubbles(ms)}</div><div class="foot"><button class="btn" data-close>Cerrar</button></div>`); },
