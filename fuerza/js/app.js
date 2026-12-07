@@ -122,17 +122,19 @@ const xpFor = (lv) => Math.ceil(100 * Math.pow(lv - 1, 1.5));
 const rankOf = (lv) => RANKS.reduce((a, r) => (lv >= r[0] ? r[1] : a), 'Novato');
 const LCOL = (lv, xp) => (!xp ? '#7c8788' : lv >= 20 ? '#e0b030' : lv >= 15 ? '#9b6fd0' : lv >= 11 ? '#4a7fc0' : lv >= 8 ? '#2f9c84' : lv >= 5 ? '#4fb89f' : lv >= 3 ? '#86d0bc' : '#c3e8dc');
 function xpCalc(rows) {
-  const best = {}, mus = {}, days = {};
+  const best = {}, mus = {}, days = {}, cur = {}; // cur: lo que llevas ese día en cada ejercicio (el récord se cuenta una vez al día)
   for (const s of [...rows].sort((a, b) => a.at.localeCompare(b.at))) {
     const x = s.extra || {}; let xp = 0, pr = false;
-    if (x.pr) { const e = e1rm(+s.kg, s.reps); xp = 30 + Math.round(e); best[s.ex] = Math.max(best[s.ex] ?? 0, e); }
+    if (x.pr) { const e = e1rm(+s.kg, s.reps); xp = 30 + Math.round(e); best[s.ex] = Math.max(best[s.ex] ?? 0, e, cur[s.ex]?.max ?? 0); delete cur[s.ex]; }
     else if (x.min != null) xp = Math.round(+x.min);
     else if (x.secs != null) xp = 5 + Math.round(x.secs / 10);
     else {
       xp = 5 + Math.round(+s.vol / 50);
+      let c = cur[s.ex];
+      if (!c || c.day !== s.day) { if (c) best[s.ex] = Math.max(best[s.ex] ?? 0, c.max); c = cur[s.ex] = { day: s.day, max: 0, bonus: false }; }
       const e = e1rm(+s.kg, s.reps), b = best[s.ex];
-      if (b == null) xp += 10; else if (e > b + 0.01 && +s.kg > 0) { xp += 40; pr = true; }
-      best[s.ex] = Math.max(b ?? 0, e);
+      if (!c.bonus) { if (b == null) { xp += 10; c.bonus = true; } else if (e > b + 0.01 && +s.kg > 0) { xp += 40; pr = true; c.bonus = true; } }
+      c.max = Math.max(c.max, e);
     }
     const m = mus[s.muscle] || (mus[s.muscle] = { xp: 0, sets: 0, prs: 0 }); m.xp += xp; m.sets++; if (pr) m.prs++;
     if (x.pr) continue;
@@ -227,7 +229,7 @@ function dayBlocks(rows, own, showLvl) {
     const best = sets.reduce((b, s) => (!b || e1rm(+s.kg, s.reps) > e1rm(+b.kg, b.reps) ? s : b), null);
     if (best.extra) e.std = null;
     const lvl = own ? (e.std ? level(e.std, +best.kg, best.reps) : null) : best.pct != null ? { pct: +best.pct, lv: LEVELS[PCTS.reduce((a, p, i) => (+best.pct >= p ? i : a), 0)] } : null;
-    return `<div style="margin:10px 0 4px" class="row sb"><b>${esc(e.name)}</b>${badge(lvl, showLvl)}</div><ul class="lst">${sets.map((s, i) => `<li><span class="small mute" style="width:56px">${s.extra?.min != null ? '' : 'Serie ' + (i + 1)}</span><span style="flex:1">${setTxt(s)}</span>${own ? `<button class="x" data-act="delSet" data-id="${s.id}" aria-label="Borrar serie">🗑️</button>` : ''}</li>`).join('')}</ul>${own && e.type !== 'cardio' ? `<button class="btn2" data-act="add" data-k="${k}" style="min-height:38px;margin-top:4px">➕ Otra serie</button>` : ''}`;
+    return `<div style="margin:10px 0 4px" class="row sb"><b>${esc(e.name)}</b>${badge(lvl, showLvl)}</div><ul class="lst">${sets.map((s, i) => `<li><span class="small mute" style="width:56px">${s.extra?.min != null ? '' : 'Serie ' + (i + 1)}</span><span style="flex:1">${setTxt(s)}</span>${own ? `<button class="x" data-act="delSet" data-id="${s.id}" aria-label="Borrar serie">🗑️</button>` : ''}</li>`).join('')}</ul>${own && e.type !== 'cardio' ? `<div class="row" style="gap:6px;margin-top:4px">${e.type === 'kg' || !e.type ? `<button class="btn" data-act="repeat" data-k="${k}" style="min-height:38px">⚡ Repetir ${f1(+sets.at(-1).kg)}×${sets.at(-1).reps}</button>` : ''}<button class="btn2" data-act="add" data-k="${k}" style="min-height:38px">➕ Otra serie distinta</button></div>` : ''}`;
   }).join('');
 }
 
@@ -296,7 +298,11 @@ function setSheet(key) {
   if (e.type === 'tiempo') return timeSheet(key, e, prev);
   let kg = prev ? +prev.kg : '', reps = prev ? prev.reps : 10;
   const upd = (m) => { const l = e.std ? level(e.std, kg, reps) : null; m.querySelector('#res').innerHTML = kg > 0 && reps > 0 ? `<b>${kgs(kg * reps)}</b> levantados en esta serie${l ? `<div style="margin-top:6px">${badge(l)} <span class="small mute">1RM estimado: ${f1(l.e1)} kg</span></div>` : ''}` : ''; };
-  modal(`<h2>${esc(e.name)}</h2>${prev ? `<p class="small mute" style="margin-top:-6px">Última vez: ${f1(+prev.kg)} kg × ${prev.reps} (${fdate(dsN(prev.day))})</p>` : ''}
+  const todaySets = mine().filter((x) => x.ex === key && x.day === ds(today()) && !isPr(x));
+  const lastOther = [...mine()].reverse().find((x) => x.ex === key && !isPr(x) && x.day !== ds(today()));
+  const hist = todaySets.length ? `<p class="small" style="margin-top:-6px"><b>Hoy llevas ${todaySets.length} ${todaySets.length === 1 ? 'serie' : 'series'}:</b> ${todaySets.map((x) => `${f1(+x.kg)}×${x.reps}`).join(' · ')}</p>` : '';
+  const last = lastOther ? `<p class="small mute" style="margin-top:${hist ? '-8px' : '-6px'}">Último día: ${mine().filter((x) => x.ex === key && x.day === lastOther.day && !isPr(x)).map((x) => `${f1(+x.kg)}×${x.reps}`).join(' · ')} (${fdate(dsN(lastOther.day))})</p>` : '';
+  modal(`<h2>${esc(e.name)} · serie ${todaySets.length + 1}</h2>${hist}${last}
     <div class="row" style="gap:10px"><div style="flex:1"><label class="f-l">${e.bw ? 'Lastre (kg, 0 si nada)' : 'Peso (kg)'}</label><input class="f" id="kg" inputmode="decimal" value="${kg === '' ? '' : f1(kg).replace('.', ',')}"></div><div style="flex:1"><label class="f-l">Repeticiones</label><input class="f" id="rp" inputmode="numeric" value="${reps}"></div></div>
     <div class="chips" style="margin-top:6px">${[-5, -2.5, 2.5, 5].map((d) => `<button class="chip" data-d="${d}">${d > 0 ? '+' : ''}${f1(d)} kg</button>`).join('')}</div>
     <div id="res" style="margin-top:10px"></div>
@@ -399,6 +405,7 @@ function onClick(ev) {
   if (a === 'rNew' || a === 'rEdit') return routineSheet(a === 'rEdit' ? +b.dataset.i : null);
   if (a === 'rDel') { const R = [...(S.set.routine || [])]; if (!confirm(`¿Borrar «${R[+b.dataset.i].n}» de tu rutina?`)) return; R.splice(+b.dataset.i, 1); rday = null; return run(() => sb.from('fuerza_settings').update({ routine: R }).eq('user_id', user.id).then(ok), 'Rutina guardada'); }
   if (a === 'add') return setSheet(b.dataset.k);
+  if (a === 'repeat') { const e = exOf(b.dataset.k), l = [...mine()].reverse().find((x) => x.ex === b.dataset.k && x.day === ds(today()) && !isPr(x)); if (!e || !l) return; const n = mine().filter((x) => x.ex === b.dataset.k && x.day === ds(today()) && !isPr(x)).length + 1; return saveSet(b.dataset.k, e, +l.kg, l.reps, null, `Serie ${n}: ${f1(+l.kg)} × ${l.reps} 💪`); }
   if (a === 'delSet') { if (!confirm('¿Borrar esta serie?')) return; return run(() => sb.from('fuerza_sets').delete().eq('id', id).then(ok), 'Serie borrada'); }
   if (a === 'lvlInfo') return modal(`<h2>🏅 ${b.dataset.pct} % · ${esc(b.dataset.lv)}</h2><p>Con esta serie levantas más que el <b>${b.dataset.pct} %</b> de las personas que entrenan ese ejercicio y registran sus marcas en Strength Level.</p><p class="small mute">Calculado con tu 1RM estimado (fórmula de Epley). Entre la población general, que en su mayoría no entrena, tu posición sería bastante más alta.</p><div class="foot"><button class="btn" data-act="closeM">Vale</button></div>`);
   if (a === 'closeM') return closeModal();
