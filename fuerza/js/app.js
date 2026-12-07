@@ -66,10 +66,9 @@ const partner = () => S.members.find((m) => m.id !== user.id) || null;
 const flag = (uid) => S.flags.find((f) => f.user_id === uid) || { share: true, share_level: false };
 
 async function loadAll() {
-  const since = ds(today() - 400);
   const [set, sets, custom, members, flags, gym] = await Promise.all([
     sb.from('fuerza_settings').select('*').maybeSingle(),
-    sb.from('fuerza_sets').select('*').gte('day', since).order('at'),
+    sb.from('fuerza_sets').select('*').order('at').limit(50000),
     sb.from('fuerza_custom').select('*'),
     sb.from('members').select('id,name,color'),
     sb.rpc('fuerza_partner_flags'),
@@ -105,13 +104,75 @@ function login() {
   $('#go').onclick = async () => { try { ok(await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value })); const { data } = await sb.auth.getSession(); user = data.session.user; enter(); } catch (e) { toast('No se ha podido entrar: ' + e.message); } };
 }
 let activoOn = false;
-const TABS = () => [['hoy', '🏋️', 'Hoy'], ['totales', '📊', 'Totales'], ['pareja', '💞', partner()?.name || 'Pareja'], ['ajustes', '⚙️', 'Ajustes']];
+const TABS = () => [['hoy', '🏋️', 'Hoy'], ['personaje', '🛡️', 'Personaje'], ['totales', '📊', 'Totales'], ['pareja', '💞', partner()?.name || 'Pareja'], ['ajustes', '⚙️', 'Ajustes']];
 const appSw = (c) => `<nav class="appsw ${c}" aria-label="Cambiar de app"><a href="../"><span aria-hidden="true">💞</span> Dúo</a><a href="../diario/"><span aria-hidden="true">🌸</span> Pétalo</a>${activoOn ? '<a href="../activo/"><span aria-hidden="true">👟</span> Activo</a>' : ''}<a href="./" aria-current="page"><span aria-hidden="true">🏋️</span> Fuerza</a></nav>`;
 function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
 function render() {
   const nav = TABS().map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${esc(l)}</a>`).join('');
   $('#tabs').innerHTML = nav; $('#tabs').style.gridTemplateColumns = `repeat(${TABS().length},1fr)`; $('#sideLinks').innerHTML = nav; $('#sideSw').innerHTML = appSw('d');
-  $('#view').innerHTML = appSw('m') + ({ hoy: vHoy, totales: vTotales, pareja: vPareja, ajustes: vAjustes }[view] || vHoy)();
+  $('#view').innerHTML = appSw('m') + ({ hoy: vHoy, personaje: () => `<h1 class="t">Tu personaje</h1><div class="grid">${charCard(mine())}</div>`, totales: vTotales, pareja: vPareja, ajustes: vAjustes }[view] || vHoy)();
+}
+
+/* ---------------- personaje: experiencia y niveles por músculo ---------------- */
+// Cada serie da experiencia (más cuanto más kilos × repeticiones). Batir tu mejor marca en un ejercicio da un extra.
+const RANKS = [[1, 'Novato'], [3, 'Aprendiz'], [5, 'Guerrero'], [8, 'Veterano'], [11, 'Campeón'], [15, 'Titán'], [20, 'Leyenda']];
+const lvlOf = (xp) => Math.floor(Math.pow(xp / 100, 2 / 3)) + 1;
+const xpFor = (lv) => Math.ceil(100 * Math.pow(lv - 1, 1.5));
+const rankOf = (lv) => RANKS.reduce((a, r) => (lv >= r[0] ? r[1] : a), 'Novato');
+const LCOL = (lv, xp) => (!xp ? '#7c8788' : lv >= 20 ? '#e0b030' : lv >= 15 ? '#9b6fd0' : lv >= 11 ? '#4a7fc0' : lv >= 8 ? '#2f9c84' : lv >= 5 ? '#4fb89f' : lv >= 3 ? '#86d0bc' : '#c3e8dc');
+function xpCalc(rows) {
+  const best = {}, mus = {}, days = {};
+  for (const s of [...rows].sort((a, b) => a.at.localeCompare(b.at))) {
+    const x = s.extra || {}; let xp = 0, pr = false;
+    if (x.min != null) xp = Math.round(+x.min);
+    else if (x.secs != null) xp = 5 + Math.round(x.secs / 10);
+    else {
+      xp = 5 + Math.round(+s.vol / 50);
+      const e = e1rm(+s.kg, s.reps), b = best[s.ex];
+      if (b == null) xp += 10; else if (e > b + 0.01 && +s.kg > 0) { xp += 40; pr = true; }
+      best[s.ex] = Math.max(b ?? 0, e);
+    }
+    const m = mus[s.muscle] || (mus[s.muscle] = { xp: 0, sets: 0, prs: 0 }); m.xp += xp; m.sets++; if (pr) m.prs++;
+    const d = days[s.day] || (days[s.day] = {}); const dm = d[s.muscle] || (d[s.muscle] = { xp: 0, prs: 0 }); dm.xp += xp; if (pr) dm.prs++;
+  }
+  const total = sum(Object.values(mus).map((m) => m.xp));
+  return { mus, days, total };
+}
+// Muñeco propio (frente y espalda). Cada zona es un músculo.
+const BASE = '#4b5657';
+function bodySvg(mus) {
+  const c = (m) => { const v = mus[m]; return LCOL(v ? lvlOf(v.xp) : 0, v?.xp || 0); };
+  const z = (m, d) => `<g data-act="muscle" data-m="${m}" style="cursor:pointer"><title>${m}</title>${d.replace(/FILL/g, c(m))}</g>`;
+  const sil = (dx) => `<g fill="${BASE}"><circle cx="${100 + dx}" cy="34" r="17"/><rect x="${92 + dx}" y="48" width="16" height="14" rx="4"/><path d="M${64 + dx} 66 Q${100 + dx} 56 ${136 + dx} 66 L${142 + dx} 120 L${128 + dx} 200 L${72 + dx} 200 L${58 + dx} 120 Z"/><path d="M${52 + dx} 80 L${66 + dx} 74 L${66 + dx} 150 L${56 + dx} 200 L${42 + dx} 198 L${44 + dx} 140 Z"/><path d="M${148 + dx} 80 L${134 + dx} 74 L${134 + dx} 150 L${144 + dx} 200 L${158 + dx} 198 L${156 + dx} 140 Z"/><path d="M${72 + dx} 196 L${99 + dx} 200 L${97 + dx} 380 L${76 + dx} 380 L${68 + dx} 280 Z"/><path d="M${128 + dx} 196 L${101 + dx} 200 L${103 + dx} 380 L${124 + dx} 380 L${132 + dx} 280 Z"/></g>`;
+  const front = sil(0)
+    + z('Hombro', '<ellipse cx="63" cy="82" rx="13" ry="12" fill="FILL"/><ellipse cx="137" cy="82" rx="13" ry="12" fill="FILL"/>')
+    + z('Pecho', '<path d="M72 80 Q99 72 99 82 L99 110 Q82 116 70 106 Z" fill="FILL"/><path d="M128 80 Q101 72 101 82 L101 110 Q118 116 130 106 Z" fill="FILL"/>')
+    + z('Bíceps', '<ellipse cx="56" cy="118" rx="8" ry="20" fill="FILL"/><ellipse cx="144" cy="118" rx="8" ry="20" fill="FILL"/>')
+    + z('Abdominales', '<rect x="85" y="116" width="30" height="66" rx="9" fill="FILL"/><path d="M85 138 H115 M85 160 H115 M100 118 V180" stroke="#1d2b2c" stroke-width="1.5" opacity=".45"/>')
+    + z('Cuádriceps', '<ellipse cx="83" cy="238" rx="14" ry="38" fill="FILL"/><ellipse cx="117" cy="238" rx="14" ry="38" fill="FILL"/>')
+    + z('Aductores', '<path d="M95 206 L99 206 L98 262 L91 250 Z" fill="FILL"/><path d="M105 206 L101 206 L102 262 L109 250 Z" fill="FILL"/>');
+  const back = sil(200)
+    + z('Espalda', '<path d="M272 72 L328 72 L324 120 L314 168 L300 176 L286 168 L276 120 Z" fill="FILL"/>')
+    + z('Hombro', '<ellipse cx="263" cy="82" rx="13" ry="12" fill="FILL"/><ellipse cx="337" cy="82" rx="13" ry="12" fill="FILL"/>')
+    + z('Tríceps', '<ellipse cx="256" cy="118" rx="8" ry="20" fill="FILL"/><ellipse cx="344" cy="118" rx="8" ry="20" fill="FILL"/>')
+    + z('Abductores', '<ellipse cx="286" cy="206" rx="15" ry="15" fill="FILL"/><ellipse cx="314" cy="206" rx="15" ry="15" fill="FILL"/>')
+    + z('Femoral', '<ellipse cx="284" cy="256" rx="13" ry="30" fill="FILL"/><ellipse cx="316" cy="256" rx="13" ry="30" fill="FILL"/>')
+    + z('Gemelos', '<ellipse cx="285" cy="320" rx="10" ry="24" fill="FILL"/><ellipse cx="315" cy="320" rx="10" ry="24" fill="FILL"/>');
+  return `<svg viewBox="30 10 340 380" class="body" role="img" aria-label="Muñeco con el nivel de cada músculo">${front}${back}<text x="100" y="398" fill="#9aa7a8" font-size="11" text-anchor="middle">Frente</text><text x="300" y="398" fill="#9aa7a8" font-size="11" text-anchor="middle">Espalda</text></svg>`;
+}
+function charCard(rows, own = true) {
+  const X = xpCalc(rows), lv = lvlOf(X.total), next = xpFor(lv + 1), cur = xpFor(lv);
+  const list = MUSCLES.filter((m) => m !== 'Cardio').map((m) => ({ m, ...(X.mus[m] || { xp: 0, sets: 0, prs: 0 }) })).sort((a, b) => b.xp - a.xp);
+  return `<section class="card game"><div class="row sb"><div><div class="small" style="color:#9aa7a8">${own ? 'Tu personaje' : 'Personaje'}</div><b style="font-size:22px">Nivel ${lv} · ${rankOf(lv)}</b></div><span class="lvl" style="background:#2f5d5e;color:#fff">${Math.round(X.total).toLocaleString('es-ES')} XP</span></div>
+    <div class="bar" style="margin:8px 0 2px;background:#2b3a3b;border-color:#3b4b4c"><i style="width:${((X.total - cur) / (next - cur)) * 100}%;background:linear-gradient(90deg,#4fb89f,#e0b030)"></i></div><div class="small" style="color:#9aa7a8">${Math.round(next - X.total)} XP para el nivel ${lv + 1}</div>
+    ${bodySvg(X.mus)}
+    <div class="mgrid">${list.map((x) => { const l = lvlOf(x.xp); return `<button data-act="muscle" data-m="${x.m}"><i style="background:${LCOL(l, x.xp)}"></i>${x.m}<b>${x.xp ? 'Nv ' + l : '—'}</b></button>`; }).join('')}</div>
+    ${own ? '<p class="small" style="color:#9aa7a8;margin:8px 0 0">Cada serie da experiencia al músculo que trabaja: más cuantos más kilos × repeticiones. Si superas tu mejor marca en un ejercicio, +40 XP de récord. Toca un músculo para verlo.</p>' : ''}</section>`;
+}
+function todaySummary(rows) {
+  const t = ds(today()), X = xpCalc(rows), d = X.days[t]; if (!d) return '';
+  const before = xpCalc(rows.filter((x) => x.day !== t));
+  return `<section class="card game"><h2 style="color:#fff">⚔️ Resumen del entreno de hoy</h2>${Object.entries(d).filter(([m]) => m !== 'Cardio').map(([m, v]) => { const a = lvlOf(before.mus[m]?.xp || 0), b = lvlOf(X.mus[m].xp); return `<div class="row sb small" style="padding:4px 0"><span><b>${m}</b> ${v.prs ? `<span class="lvl" style="background:#e0b030;color:#1d2b2c">🏆 ${v.prs} récord${v.prs > 1 ? 's' : ''}</span>` : ''}</span><span>+${v.xp} XP ${b > a ? `<b style="color:#e0b030">⬆️ nivel ${b}</b>` : `<span style="color:#9aa7a8">nivel ${b}</span>`}</span></div>`; }).join('')}</section>`;
 }
 
 /* ---------------- cálculos ---------------- */
@@ -143,6 +204,7 @@ function vHoy() {
   return `<h1 class="t">Fuerza</h1><p class="mute b small" style="margin:0 0 14px">Series, repeticiones y kilos levantados</p>
   <div class="grid">
   <section class="card"><h2>📦 Kilos levantados</h2>${totCard(mine())}</section>
+  ${todaySummary(mine())}
   <section class="card"><h2>🏋️ Entreno de hoy</h2>${rows.length ? dayBlocks(rows, true, true) : '<p class="mute small">Elige un ejercicio abajo para apuntar la primera serie.</p>'}</section>
   ${routineCard(rows)}
   <section class="card"><h2>➕ ${(S.set.routine || []).length ? 'Otro ejercicio' : 'Añadir ejercicio'}</h2><div class="seg">${MUSCLES.map((m) => `<button data-act="mus" data-k="${m}" aria-pressed="${muscle === m}">${m}</button>`).join('')}</div>
@@ -160,7 +222,7 @@ function routineCard(rows) {
   const d = R[rday] || R[0];
   return `<section class="card"><h2>📋 Tu rutina</h2><div class="seg">${R.map((x, i) => `<button data-act="rday" data-i="${i}" aria-pressed="${i === rday}">${esc(x.n.split('·')[0].trim())}</button>`).join('')}</div>
     <p class="b small" style="margin:0 0 8px">${esc(d.n)}</p>
-    <div class="exg">${d.ex.map((k) => { const e = exOf(k); if (!e) return ''; const n = rows.filter((x) => x.ex === k).length; return `<button data-act="add" data-k="${k}" style="${n ? 'background:#e3f1ec;border-color:#9cc9bb' : ''}">${n ? '✅ ' : ''}${esc(e.name)}${n ? `<small class="mute" style="display:block">${e.type === 'cardio' ? 'hecho' : n + (n === 1 ? ' serie' : ' series')}</small>` : ''}</button>`; }).join('')}</div>
+    <div class="exg">${d.ex.map((k) => { const e = exOf(k); if (!e) return ''; const n = rows.filter((x) => x.ex === k).length; return `<button data-act="add" data-k="${k}" class="${n ? 'done' : ''}">${n ? '✅ ' : ''}${esc(e.name)}${n ? `<small class="mute" style="display:block">${e.type === 'cardio' ? 'hecho' : n + (n === 1 ? ' serie' : ' series')}</small>` : ''}</button>`; }).join('')}</div>
     <p class="small mute" style="margin:8px 0 0">Puedes apuntar ejercicios de cualquier día, o de la lista de abajo. La rutina se cambia en Ajustes.</p></section>`;
 }
 function cardioSheet(key, e, prev) {
@@ -183,12 +245,15 @@ function timeSheet(key, e, prev) {
   });
 }
 async function saveSet(key, e, kg, reps, extra, msg) {
+  const lvBefore = lvlOf(xpCalc(mine()).mus[e.muscle]?.xp || 0), allBefore = lvlOf(xpCalc(mine()).total);
   const l = e.std && !extra ? level(e.std, kg, reps) : null, d = ds(today()), pm = PETALO[e.muscle] || e.muscle;
   await run(async () => {
     ok(await sb.from('fuerza_sets').insert({ day: d, ex: key, name: e.name, muscle: e.muscle, kg, reps, vol: extra ? 0 : kg * reps, pct: l ? Math.round(l.pct * 10) / 10 : null, extra: extra || null }));
     const g = S.gym.find((x) => x.day === d), cur = g?.data?.done ? g.data.type || [] : [];
     if (!cur.includes(pm)) ok(await sb.from('journal_entries').upsert({ user_id: user.id, day: d, kind: 'gym', data: { ...(g?.data || {}), done: true, type: [...cur, pm] }, shared: g?.shared ?? false, updated_at: new Date().toISOString() }));
   }, msg);
+  const X = xpCalc(mine()), lvAfter = lvlOf(X.mus[e.muscle]?.xp || 0), allAfter = lvlOf(X.total);
+  if (e.muscle !== 'Cardio' && lvAfter > lvBefore) modal(`<div style="text-align:center"><div style="font-size:64px">⬆️</div><h2>¡${esc(e.muscle)} sube a nivel ${lvAfter}!</h2>${allAfter > allBefore ? `<p class="b">Y tu personaje llega al nivel ${allAfter} · ${rankOf(allAfter)} 🛡️</p>` : ''}<button class="btn" data-act="closeM">¡Vamos! 💪</button></div>`);
 }
 function setSheet(key) {
   const e = exOf(key); if (!e) return;
@@ -247,6 +312,7 @@ function vPareja() {
   const days = [...new Set(rows.map((x) => x.day))].sort().reverse().slice(0, 7);
   return `<h1 class="t">${esc(p.name)}</h1><div class="grid">
   <section class="card"><h2>📦 Kilos levantados</h2>${totCard(rows)}</section>
+  ${f.share_level ? charCard(rows, false) : ''}
   ${days.map((d) => `<section class="card"><h2>${dsN(d) === today() ? 'Hoy' : fdate(dsN(d))}</h2>${dayBlocks(rows.filter((x) => x.day === d), false, f.share_level)}</section>`).join('') || '<section class="card"><p class="mute">Aún no ha apuntado entrenos.</p></section>'}
   </div>`;
 }
@@ -265,6 +331,15 @@ function vAjustes() {
   <section class="card"><h2>👤 Cuenta</h2><button class="btn2" data-act="logout">Cerrar sesión</button></section></div>`;
 }
 
+function muscleSheet(m) {
+  const rows = view === 'pareja' ? S.sets.filter((x) => x.user_id === partner()?.id) : mine();
+  const X = xpCalc(rows), v = X.mus[m] || { xp: 0, sets: 0, prs: 0 }, lv = lvlOf(v.xp), cur = xpFor(lv), next = xpFor(lv + 1);
+  const exs = {}; rows.filter((x) => x.muscle === m && !x.extra).forEach((x) => { const r = exs[x.ex] || (exs[x.ex] = { name: x.name, best: x }); if (e1rm(+x.kg, x.reps) > e1rm(+r.best.kg, r.best.reps)) r.best = x; });
+  modal(`<h2>${esc(m)} · nivel ${lv}</h2><p class="small mute" style="margin-top:-6px">${rankOf(lv)} · ${v.xp} XP · ${v.sets} series · ${v.prs} récords</p>
+    <div class="bar"><i style="width:${((v.xp - cur) / (next - cur)) * 100}%"></i></div><p class="small mute">${next - v.xp} XP para el nivel ${lv + 1}</p>
+    ${Object.values(exs).map((r) => `<div class="row sb small" style="padding:4px 0;border-bottom:1px dashed var(--line)"><span>${esc(r.name)}</span><b>${f1(+r.best.kg)} kg × ${r.best.reps}</b></div>`).join('') || '<p class="mute small">Aún no has entrenado este músculo.</p>'}
+    <div class="foot"><button class="btn" data-act="closeM">Cerrar</button></div>`);
+}
 function routineSheet(i) {
   const R = [...(S.set.routine || [])], d = i == null ? { n: `Día ${R.length + 1}`, ex: [] } : { ...R[i], ex: [...R[i].ex] };
   const all = [...EX.map((e) => exOf(e[0])), ...S.custom.map((c) => exOf('c_' + c.id))];
@@ -284,6 +359,7 @@ function routineSheet(i) {
 function onClick(ev) {
   const b = ev.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, id = b.dataset.id;
   if (a === 'mus') { muscle = b.dataset.k; return render(); }
+  if (a === 'muscle') return muscleSheet(b.dataset.m);
   if (a === 'rday') { rday = +b.dataset.i; return render(); }
   if (a === 'rNew' || a === 'rEdit') return routineSheet(a === 'rEdit' ? +b.dataset.i : null);
   if (a === 'rDel') { const R = [...(S.set.routine || [])]; if (!confirm(`¿Borrar «${R[+b.dataset.i].n}» de tu rutina?`)) return; R.splice(+b.dataset.i, 1); rday = null; return run(() => sb.from('fuerza_settings').update({ routine: R }).eq('user_id', user.id).then(ok), 'Rutina guardada'); }
