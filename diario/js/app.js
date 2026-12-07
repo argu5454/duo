@@ -3,7 +3,7 @@ import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 import { compareRange, fmtCmp, CMP, CMP_ALL } from '../../js/compara.js';
 
-const VERSION = '2026.12.06-2';
+const VERSION = '2026.12.07-1';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -141,7 +141,7 @@ function loginView() {
 const TABS = () => [['hoy', '🌸', 'Hoy'], ['mes', '📊', 'Mes y año'], ['videos', '🎬', 'Vídeos'], ['otro', '💞', partner ? partner.name : 'Pareja'], ['ajustes', '⚙️', 'Ajustes']];
 function route() { const h = location.hash.slice(1); view = TABS().some((t) => t[0] === h) || (h === 'panel' && isAdmin()) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
 let activoOn = false; // solo aparece en las cuentas que tienen Activo activado
-const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="../${q}"><span aria-hidden="true">💞</span> Dúo</a><a href="./${q}" aria-current="page"><span aria-hidden="true">🌸</span> Pétalo</a>${activoOn && !q ? `<a href="../activo/"><span aria-hidden="true">👟</span> Activo</a>` : ''}</nav>`; };
+const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="../${q}"><span aria-hidden="true">💞</span> Dúo</a><a href="./${q}" aria-current="page"><span aria-hidden="true">🌸</span> Pétalo</a>${activoOn && !q ? `<a href="../activo/"><span aria-hidden="true">👟</span> Activo</a>` : ''}${!q ? `<a href="../fuerza/"><span aria-hidden="true">🏋️</span> Fuerza</a>` : ''}</nav>`; };
 function render() {
   const nav = TABS().map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${esc(l)}</a>`).join('');
   $('#tabs').innerHTML = nav; $('#sideLinks').innerHTML = nav + (isAdmin() ? `<a href="#panel" ${view === 'panel' ? 'aria-current="page"' : ''}><span aria-hidden="true">🛠️</span>Panel</a>` : ''); $('#sideSw').innerHTML = appSw('d');

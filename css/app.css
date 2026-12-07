@@ -446,3 +446,6 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 .orden button{aspect-ratio:1;border:0;border-radius:12px;background:var(--soft);font-size:20px;font-weight:900;cursor:pointer;min-height:0;padding:0;font-family:inherit;color:inherit;touch-action:manipulation}
 .orden button.ok{background:color-mix(in srgb,#2e9d5b 25%,var(--soft));color:var(--mute)}
 .orden button.bad{animation:miss .3s}
+/* con 3 o 4 apps el selector se desliza en el móvil */
+@media(max-width:899px){.appsw.m{display:flex;overflow-x:auto;scrollbar-width:none;max-width:100%}.appsw.m::-webkit-scrollbar{display:none}.appsw.m a{flex:none;padding:0 12px}}
+@media(min-width:900px){.appsw.d{flex-wrap:wrap;border-radius:18px}.appsw.d a{flex:1 0 40%}}

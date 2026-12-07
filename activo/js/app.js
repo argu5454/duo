@@ -71,7 +71,7 @@ function login() {
   $('#go').onclick = async () => { try { ok(await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value })); const { data } = await sb.auth.getSession(); user = data.session.user; enter(); } catch (e) { toast('No se ha podido entrar: ' + e.message); } };
 }
 function route() { const h = location.hash.slice(1); view = TABS.some((t) => t[0] === h) ? h : 'hoy'; render(); window.scrollTo(0, 0); }
-const appSw = (c) => `<nav class="appsw ${c}" aria-label="Cambiar de app"><a href="../"><span aria-hidden="true">💞</span> Dúo</a><a href="../diario/"><span aria-hidden="true">🌸</span> Pétalo</a><a href="./" aria-current="page"><span aria-hidden="true">👟</span> Activo</a></nav>`;
+const appSw = (c) => `<nav class="appsw ${c}" aria-label="Cambiar de app"><a href="../"><span aria-hidden="true">💞</span> Dúo</a><a href="../diario/"><span aria-hidden="true">🌸</span> Pétalo</a><a href="./" aria-current="page"><span aria-hidden="true">👟</span> Activo</a><a href="../fuerza/"><span aria-hidden="true">🏋️</span> Fuerza</a></nav>`;
 function render() {
   const nav = TABS.map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${l}</a>`).join('');
   $('#tabs').innerHTML = nav; $('#tabs').style.gridTemplateColumns = `repeat(${TABS.length},1fr)`; $('#sideLinks').innerHTML = nav; $('#sideSw').innerHTML = appSw('d');

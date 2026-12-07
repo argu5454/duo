@@ -273,3 +273,5 @@ alter publication supabase_realtime add table
 -- 2026-12-04: memo_cards (fotos propias para Memoria, en moments/memo/).
 -- activo (/duo/activo/): activo_settings (activa la app para esa cuenta), activo_buttons, activo_protein, activo_weights,
 -- activo_daysize, activo_moves, activo_foods (base de datos de alimentos y platos con etiqueta por 100 y raciones), activo_log (lo apuntado, con los valores calculados). Todas solo para su dueño (RLS own_*). El gimnasio se guarda en journal_entries (kind 'gym'), igual que Pétalo.
+-- fuerza (/duo/fuerza/): fuerza_settings (sexo para el nivel, share, share_level; solo su dueño), fuerza_custom (ejercicios propios),
+-- fuerza_sets (series: kg, reps, vol = kg × reps, pct = nivel calculado al apuntar). La pareja lee las series si share (private.fuerza_shares).

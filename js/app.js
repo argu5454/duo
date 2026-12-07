@@ -196,7 +196,7 @@ function renderNav() {
 }
 // Botón para cambiar entre Dúo y Pétalo (misma ventana, con transición)
 let activoOn = false; // solo aparece en las cuentas que tienen Activo activado
-const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="./${q}" aria-current="page"><span aria-hidden="true">💞</span> Dúo</a><a href="diario/${q}"><span aria-hidden="true">🌸</span> Pétalo</a>${activoOn && !q ? `<a href="activo/"><span aria-hidden="true">👟</span> Activo</a>` : ''}</nav>`; };
+const appSw = (cls) => { const q = api && api.mode === 'demo' ? '?demo' : ''; return `<nav class="appsw ${cls}" aria-label="Cambiar de app"><a href="./${q}" aria-current="page"><span aria-hidden="true">💞</span> Dúo</a><a href="diario/${q}"><span aria-hidden="true">🌸</span> Pétalo</a>${activoOn && !q ? `<a href="activo/"><span aria-hidden="true">👟</span> Activo</a>` : ''}${!q ? `<a href="fuerza/"><span aria-hidden="true">🏋️</span> Fuerza</a>` : ''}</nav>`; };
 function render() {
   if (!me) return;
   const late = lateRoutines();
