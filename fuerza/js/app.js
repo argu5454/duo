@@ -62,6 +62,7 @@ const S = { set: null, sets: [], custom: [], members: [], flags: [], gym: [] };
 const ok = ({ data, error }) => { if (error) throw new Error(error.message); return data; };
 const exOf = (key) => { const e = EX.find((x) => x[0] === key); if (e) return { key: e[0], name: e[1], muscle: e[2], std: e[3] || null, bw: !!e[4], type: e[5] || 'kg' }; const c = S.custom.find((x) => 'c_' + x.id === key); return c ? { key, name: c.name, muscle: c.muscle, std: null, bw: c.bw, type: c.muscle === 'Cardio' ? 'cardio' : 'kg' } : null; };
 const mine = () => S.sets.filter((x) => x.user_id === user.id);
+const isPr = (x) => !!x.extra?.pr;
 const partner = () => S.members.find((m) => m.id !== user.id) || null;
 const flag = (uid) => S.flags.find((f) => f.user_id === uid) || { share: true, share_level: false };
 
@@ -110,7 +111,7 @@ function route() { const h = location.hash.slice(1); view = TABS().some((t) => t
 function render() {
   const nav = TABS().map(([k, e, l]) => `<a href="#${k}" ${view === k ? 'aria-current="page"' : ''}><span aria-hidden="true">${e}</span>${esc(l)}</a>`).join('');
   $('#tabs').innerHTML = nav; $('#tabs').style.gridTemplateColumns = `repeat(${TABS().length},1fr)`; $('#sideLinks').innerHTML = nav; $('#sideSw').innerHTML = appSw('d');
-  $('#view').innerHTML = appSw('m') + ({ hoy: vHoy, personaje: () => `<h1 class="t">Tu personaje</h1><div class="grid">${charCard(mine())}</div>`, totales: vTotales, pareja: vPareja, ajustes: vAjustes }[view] || vHoy)();
+  $('#view').innerHTML = appSw('m') + ({ hoy: vHoy, personaje: () => `<h1 class="t">Tu personaje</h1><div class="grid">${charCard(mine())}${prTable()}</div>`, totales: vTotales, pareja: vPareja, ajustes: vAjustes }[view] || vHoy)();
 }
 
 /* ---------------- personaje: experiencia y niveles por músculo ---------------- */
@@ -124,7 +125,8 @@ function xpCalc(rows) {
   const best = {}, mus = {}, days = {};
   for (const s of [...rows].sort((a, b) => a.at.localeCompare(b.at))) {
     const x = s.extra || {}; let xp = 0, pr = false;
-    if (x.min != null) xp = Math.round(+x.min);
+    if (x.pr) { const e = e1rm(+s.kg, s.reps); xp = 30 + Math.round(e); best[s.ex] = Math.max(best[s.ex] ?? 0, e); }
+    else if (x.min != null) xp = Math.round(+x.min);
     else if (x.secs != null) xp = 5 + Math.round(x.secs / 10);
     else {
       xp = 5 + Math.round(+s.vol / 50);
@@ -133,6 +135,7 @@ function xpCalc(rows) {
       best[s.ex] = Math.max(b ?? 0, e);
     }
     const m = mus[s.muscle] || (mus[s.muscle] = { xp: 0, sets: 0, prs: 0 }); m.xp += xp; m.sets++; if (pr) m.prs++;
+    if (x.pr) continue;
     const d = days[s.day] || (days[s.day] = {}); const dm = d[s.muscle] || (d[s.muscle] = { xp: 0, prs: 0 }); dm.xp += xp; if (pr) dm.prs++;
   }
   const total = sum(Object.values(mus).map((m) => m.xp));
@@ -169,9 +172,40 @@ function charCard(rows, own = true) {
     <div class="mgrid">${list.map((x) => { const l = lvlOf(x.xp); return `<button data-act="muscle" data-m="${x.m}"><i style="background:${LCOL(l, x.xp)}"></i>${x.m}<b>${x.xp ? 'Nv ' + l : '—'}</b></button>`; }).join('')}</div>
     ${own ? '<p class="small" style="color:#9aa7a8;margin:8px 0 0">Cada serie da experiencia al músculo que trabaja: más cuantos más kilos × repeticiones. Si superas tu mejor marca en un ejercicio, +40 XP de récord. Toca un músculo para verlo.</p>' : ''}</section>`;
 }
+function prTable() {
+  const rows = mine(), best = {};
+  rows.filter((x) => !x.extra || x.extra.pr).forEach((x) => { const b = best[x.ex]; if (!b || e1rm(+x.kg, x.reps) > e1rm(+b.kg, b.reps)) best[x.ex] = x; });
+  const all = [...EX.map((e) => exOf(e[0])), ...S.custom.map((c) => exOf('c_' + c.id))].filter((e) => e.type === 'kg');
+  return `<section class="card"><h2>📝 Tus PR</h2><p class="small mute" style="margin:0 0 8px">Si ya sabes tu mejor marca en un ejercicio, ponla aquí aunque no lo hayas hecho hoy: tu personaje gana experiencia y la app la usa para saber cuándo baten récord tus series. No cuenta como entreno del día.</p>
+    ${MUSCLES.filter((m) => m !== 'Cardio').map((m) => { const l = all.filter((e) => e.muscle === m); if (!l.length) return ''; return `<div class="small b mute" style="margin:12px 0 2px">${m}</div><ul class="lst">${l.map((e) => { const b = best[e.key], lv = b && e.std ? level(e.std, +b.kg, b.reps) : null; return `<li><button data-act="pr" data-k="${e.key}" class="row" style="flex:1;background:none;justify-content:flex-start;text-align:left;min-height:42px;padding:0;color:var(--ink);gap:8px"><span style="flex:1">${esc(e.name)}</span>${b ? `<span style="text-align:right"><b>${f1(+b.kg)} kg × ${b.reps}</b><br><span class="small mute">1RM ≈ ${f1(e1rm(+b.kg, b.reps))} kg${b.extra?.pr ? ' · puesto a mano' : ''}</span></span>` : '<span class="small mute">＋ poner PR</span>'}</button>${badge(lv)}</li>`; }).join('')}</ul>`; }).join('')}</section>`;
+}
+function prSheet(key) {
+  const e = exOf(key), old = [...mine()].reverse().find((x) => x.ex === key && isPr(x));
+  let kg = old ? +old.kg : '', reps = old ? old.reps : 1;
+  const upd = (m) => { const l = e.std && kg > 0 && reps > 0 ? level(e.std, kg, reps) : null; m.querySelector('#res').innerHTML = kg > 0 && reps > 0 ? `1RM estimado: <b>${f1(e1rm(kg, reps))} kg</b> · +${30 + Math.round(e1rm(kg, reps))} XP para ${esc(e.muscle)} ${l ? '<div style="margin-top:6px">' + badge(l) + '</div>' : ''}` : ''; };
+  modal(`<h2>📝 PR · ${esc(e.name)}</h2><p class="small mute" style="margin-top:-6px">Tu mejor serie: el peso y las repeticiones que hiciste (1 si fue a una sola).</p>
+    <div class="row" style="gap:10px"><div style="flex:1"><label class="f-l">Peso (kg)</label><input class="f" id="kg" inputmode="decimal" value="${kg === '' ? '' : f1(kg).replace('.', ',')}"></div><div style="flex:1"><label class="f-l">Repeticiones</label><input class="f" id="rp" inputmode="numeric" value="${reps}"></div></div>
+    <div id="res" style="margin-top:10px"></div>
+    <div class="foot">${old ? '<button class="danger" id="del">Quitar</button>' : ''}<button class="btn2" data-act="closeM">Cancelar</button><button class="btn" id="ok">Guardar PR</button></div>`, (m) => {
+    upd(m);
+    m.querySelector('#kg').oninput = (ev) => { kg = num(ev.target.value) ?? 0; upd(m); };
+    m.querySelector('#rp').oninput = (ev) => { reps = Math.round(num(ev.target.value) || 0); upd(m); };
+    if (old) m.querySelector('#del').onclick = () => { closeModal(); run(() => sb.from('fuerza_sets').delete().eq('id', old.id).then(ok), 'PR quitado'); };
+    m.querySelector('#ok').onclick = () => {
+      if (!(kg > 0) || !(reps >= 1 && reps <= 100)) return toast('Pon peso y repeticiones');
+      const l = e.std ? level(e.std, kg, reps) : null, lvB = lvlOf(xpCalc(mine()).mus[e.muscle]?.xp || 0);
+      const row = { kg, reps, vol: 0, pct: l ? Math.round(l.pct * 10) / 10 : null, extra: { pr: true } };
+      closeModal();
+      run(() => (old ? sb.from('fuerza_sets').update(row).eq('id', old.id) : sb.from('fuerza_sets').insert({ ...row, day: ds(today()), ex: key, name: e.name, muscle: e.muscle })).then(ok), 'PR guardado 🏆').then(() => {
+        const lvA = lvlOf(xpCalc(mine()).mus[e.muscle]?.xp || 0);
+        if (lvA > lvB) modal(`<div style="text-align:center"><div style="font-size:64px">⬆️</div><h2>¡${esc(e.muscle)} sube a nivel ${lvA}!</h2><button class="btn" data-act="closeM">¡Vamos! 💪</button></div>`);
+      });
+    };
+  });
+}
 function todaySummary(rows) {
   const t = ds(today()), X = xpCalc(rows), d = X.days[t]; if (!d) return '';
-  const before = xpCalc(rows.filter((x) => x.day !== t));
+  const before = xpCalc(rows.filter((x) => x.day !== t || isPr(x)));
   return `<section class="card game"><h2 style="color:#fff">⚔️ Resumen del entreno de hoy</h2>${Object.entries(d).filter(([m]) => m !== 'Cardio').map(([m, v]) => { const a = lvlOf(before.mus[m]?.xp || 0), b = lvlOf(X.mus[m].xp); return `<div class="row sb small" style="padding:4px 0"><span><b>${m}</b> ${v.prs ? `<span class="lvl" style="background:#e0b030;color:#1d2b2c">🏆 ${v.prs} récord${v.prs > 1 ? 's' : ''}</span>` : ''}</span><span>+${v.xp} XP ${b > a ? `<b style="color:#e0b030">⬆️ nivel ${b}</b>` : `<span style="color:#9aa7a8">nivel ${b}</span>`}</span></div>`; }).join('')}</section>`;
 }
 
@@ -199,7 +233,7 @@ function dayBlocks(rows, own, showLvl) {
 
 /* ---------------- Hoy ---------------- */
 function vHoy() {
-  const t = today(), rows = mine().filter((x) => x.day === ds(t));
+  const t = today(), rows = mine().filter((x) => x.day === ds(t) && !isPr(x));
   const list = [...EX.filter((e) => e[2] === muscle).map((e) => exOf(e[0])), ...S.custom.filter((c) => c.muscle === muscle).map((c) => exOf('c_' + c.id))];
   return `<h1 class="t">Fuerza</h1><p class="mute b small" style="margin:0 0 14px">Series, repeticiones y kilos levantados</p>
   <div class="grid">
@@ -215,7 +249,7 @@ function vHoy() {
 function routineCard(rows) {
   const R = S.set.routine || []; if (!R.length) return '';
   if (rday == null) { // propone el día siguiente al último que hiciste
-    const last = [...mine()].reverse().find((x) => R.some((d) => d.ex.includes(x.ex)) && x.day !== ds(today()));
+    const last = [...mine()].reverse().find((x) => !isPr(x) && R.some((d) => d.ex.includes(x.ex)) && x.day !== ds(today()));
     const doneToday = R.findIndex((d) => rows.some((x) => d.ex.includes(x.ex)));
     rday = doneToday >= 0 ? doneToday : last ? (R.findIndex((d) => d.ex.includes(last.ex)) + 1) % R.length : 0;
   }
@@ -257,7 +291,7 @@ async function saveSet(key, e, kg, reps, extra, msg) {
 }
 function setSheet(key) {
   const e = exOf(key); if (!e) return;
-  const prev = [...mine()].reverse().find((x) => x.ex === key);
+  const prev = [...mine()].reverse().find((x) => x.ex === key && !isPr(x)) || [...mine()].reverse().find((x) => x.ex === key);
   if (e.type === 'cardio') return cardioSheet(key, e, prev);
   if (e.type === 'tiempo') return timeSheet(key, e, prev);
   let kg = prev ? +prev.kg : '', reps = prev ? prev.reps : 10;
@@ -286,7 +320,7 @@ function vTotales() {
   const mx = Math.max(1, ...weeks.map((w) => w.v));
   const wk = rows.filter((x) => dsN(x.day) >= monday(t)), mo = rows.filter((x) => dsN(x.day) >= monthStart(t));
   const byM = (r) => MUSCLES.filter((m) => m !== 'Cardio').map((m) => [m, sum(r.filter((x) => x.muscle === m).map((x) => +x.vol)), r.filter((x) => x.muscle === m).length]).filter((x) => x[2]);
-  const recs = {}; rows.filter((s) => !s.extra).forEach((s) => { const r = recs[s.ex] || (recs[s.ex] = { best: s, max: s }); if (e1rm(+s.kg, s.reps) > e1rm(+r.best.kg, r.best.reps)) r.best = s; if (+s.kg > +r.max.kg) r.max = s; });
+  const recs = {}; rows.filter((s) => !s.extra || s.extra.pr).forEach((s) => { const r = recs[s.ex] || (recs[s.ex] = { best: s, max: s }); if (e1rm(+s.kg, s.reps) > e1rm(+r.best.kg, r.best.reps)) r.best = s; if (+s.kg > +r.max.kg) r.max = s; });
   return `<h1 class="t">Totales</h1><div class="grid">
   <section class="card"><h2>📦 Kilos levantados</h2>${totCard(rows)}<p class="small mute" style="margin:8px 0 0">Suma de peso × repeticiones de todas las series.</p></section>
   <section class="card"><h2>📅 Últimas 8 semanas</h2><div class="bars">${weeks.map((w) => `<div><span class="b" style="color:var(--ink)">${w.v ? f1(w.v / 1000) + 't' : ''}</span><i style="height:${(w.v / mx) * 90}%"></i>${fdate(w.m)}</div>`).join('')}</div></section>
@@ -309,11 +343,11 @@ function vPareja() {
   const p = partner(); if (!p) return '<p class="mute">No hay nadie más en Dúo.</p>';
   const f = flag(p.id), rows = S.sets.filter((x) => x.user_id === p.id);
   if (!f.share) return `<h1 class="t">${esc(p.name)}</h1><p class="mute">${esc(p.name)} no comparte sus entrenos ahora mismo.</p>`;
-  const days = [...new Set(rows.map((x) => x.day))].sort().reverse().slice(0, 7);
+  const days = [...new Set(rows.filter((x) => !isPr(x)).map((x) => x.day))].sort().reverse().slice(0, 7);
   return `<h1 class="t">${esc(p.name)}</h1><div class="grid">
   <section class="card"><h2>📦 Kilos levantados</h2>${totCard(rows)}</section>
   ${f.share_level ? charCard(rows, false) : ''}
-  ${days.map((d) => `<section class="card"><h2>${dsN(d) === today() ? 'Hoy' : fdate(dsN(d))}</h2>${dayBlocks(rows.filter((x) => x.day === d), false, f.share_level)}</section>`).join('') || '<section class="card"><p class="mute">Aún no ha apuntado entrenos.</p></section>'}
+  ${days.map((d) => `<section class="card"><h2>${dsN(d) === today() ? 'Hoy' : fdate(dsN(d))}</h2>${dayBlocks(rows.filter((x) => x.day === d && !isPr(x)), false, f.share_level)}</section>`).join('') || '<section class="card"><p class="mute">Aún no ha apuntado entrenos.</p></section>'}
   </div>`;
 }
 
@@ -334,7 +368,7 @@ function vAjustes() {
 function muscleSheet(m) {
   const rows = view === 'pareja' ? S.sets.filter((x) => x.user_id === partner()?.id) : mine();
   const X = xpCalc(rows), v = X.mus[m] || { xp: 0, sets: 0, prs: 0 }, lv = lvlOf(v.xp), cur = xpFor(lv), next = xpFor(lv + 1);
-  const exs = {}; rows.filter((x) => x.muscle === m && !x.extra).forEach((x) => { const r = exs[x.ex] || (exs[x.ex] = { name: x.name, best: x }); if (e1rm(+x.kg, x.reps) > e1rm(+r.best.kg, r.best.reps)) r.best = x; });
+  const exs = {}; rows.filter((x) => x.muscle === m && (!x.extra || x.extra.pr)).forEach((x) => { const r = exs[x.ex] || (exs[x.ex] = { name: x.name, best: x }); if (e1rm(+x.kg, x.reps) > e1rm(+r.best.kg, r.best.reps)) r.best = x; });
   modal(`<h2>${esc(m)} · nivel ${lv}</h2><p class="small mute" style="margin-top:-6px">${rankOf(lv)} · ${v.xp} XP · ${v.sets} series · ${v.prs} récords</p>
     <div class="bar"><i style="width:${((v.xp - cur) / (next - cur)) * 100}%"></i></div><p class="small mute">${next - v.xp} XP para el nivel ${lv + 1}</p>
     ${Object.values(exs).map((r) => `<div class="row sb small" style="padding:4px 0;border-bottom:1px dashed var(--line)"><span>${esc(r.name)}</span><b>${f1(+r.best.kg)} kg × ${r.best.reps}</b></div>`).join('') || '<p class="mute small">Aún no has entrenado este músculo.</p>'}
@@ -360,6 +394,7 @@ function onClick(ev) {
   const b = ev.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, id = b.dataset.id;
   if (a === 'mus') { muscle = b.dataset.k; return render(); }
   if (a === 'muscle') return muscleSheet(b.dataset.m);
+  if (a === 'pr') return prSheet(b.dataset.k);
   if (a === 'rday') { rday = +b.dataset.i; return render(); }
   if (a === 'rNew' || a === 'rEdit') return routineSheet(a === 'rEdit' ? +b.dataset.i : null);
   if (a === 'rDel') { const R = [...(S.set.routine || [])]; if (!confirm(`¿Borrar «${R[+b.dataset.i].n}» de tu rutina?`)) return; R.splice(+b.dataset.i, 1); rday = null; return run(() => sb.from('fuerza_settings').update({ routine: R }).eq('user_id', user.id).then(ok), 'Rutina guardada'); }
