@@ -32,7 +32,7 @@ const EX = [
   ['curlfem', 'Curl femoral en máquina', 'Femoral', 'legcurl'], ['rumano', 'Peso muerto rumano', 'Femoral'], ['hipthrust', 'Hip thrust', 'Femoral'],
   ['gemelospie', 'Elevación de gemelos de pie', 'Gemelos', 'calf'], ['gemelossent', 'Gemelos sentado', 'Gemelos'],
   ['abductores', 'Máquina de abductores', 'Abductores', 'abduct'], ['aductores', 'Máquina de aductores', 'Aductores', 'adduct'],
-  ['militar', 'Press militar', 'Hombro', 'ohp'], ['laterales', 'Elevaciones laterales', 'Hombro'], ['pajarospec', 'Pájaros en pec deck (aperturas inversas)', 'Hombro'], ['pajaros', 'Pájaros con mancuernas', 'Hombro'], ['facepull', 'Face pull', 'Hombro'],
+  ['pressmaqhombro', 'Press de hombro en máquina', 'Hombro', 'machineohp'], ['militar', 'Press militar', 'Hombro', 'ohp'], ['laterales', 'Elevaciones laterales', 'Hombro'], ['pajarospec', 'Pájaros en pec deck (aperturas inversas)', 'Hombro'], ['pajaros', 'Pájaros con mancuernas', 'Hombro'], ['facepull', 'Face pull', 'Hombro'],
   ['abmaq', 'Crunch en máquina de abdominales', 'Abdominales'], ['plancha', 'Plancha', 'Abdominales', null, false, 'tiempo'], ['crunchpolea', 'Crunch en polea', 'Abdominales'], ['piernas', 'Elevación de piernas', 'Abdominales', null, true],
   ['cinta', 'Cinta (andar o correr)', 'Cardio', null, false, 'cardio'], ['bici', 'Bici estática', 'Cardio', null, false, 'cardio'], ['eliptica', 'Elíptica', 'Cardio', null, false, 'cardio'],
 ];
@@ -61,6 +61,7 @@ const STD = {
   calf: { h: [43, 82, 137, 205, 284], m: [22, 49, 89, 140, 200] },
   legpress: { h: [96, 153, 227, 316, 414], m: [52, 94, 151, 222, 302] },
   legext: { h: [43, 68, 99, 137, 179], m: [23, 39, 61, 88, 119] },
+  machineohp: { h: [25, 45, 73, 108, 148], m: [8, 18, 31, 49, 70] },
 };
 // Ejercicios a un brazo comparados con el estándar a dos brazos
 const MULT = { triunipolea: 2 };
