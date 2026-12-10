@@ -39,6 +39,7 @@ async function supabaseApi() {
     async testPush() { ok(await sb.rpc('push_test')); },
     async rpc(name, args) { return ok(await sb.rpc(name, args)); },
     async letterBody(id) { const r = ok(await sb.from('letter_bodies').select('body').eq('letter_id', id).maybeSingle()); return r ? r.body : null; },
+    async spotifyMe() { const { data, error } = await sb.functions.invoke('spotify-me', { body: {} }); if (error) throw new Error(error.message); return data; },
     async spotify(action, extra = {}) {
       const { data, error } = await sb.functions.invoke('spotify', { body: { action, ...extra } });
       if (error) { let msg = error.message; try { const j = await error.context.json(); if (j && j.error) msg = j.error; } catch {} throw new Error(msg); }
@@ -114,6 +115,7 @@ function demoApi() {
     async signIn() {}, async signUp() { return 'ok'; }, async signOut() {}, async join() {},
     async whoPosted(day) { return (db.daily_photos || []).filter((r) => r.day === day).map((r) => r.user_id); },
     async savePush() {}, async removePush() {},
+    async spotifyMe() { return { connected: true, name: 'cuenta de prueba' }; },
     async spotify(action, extra = {}) {
       if (action === 'start') throw new Error('En el modo de prueba no se puede conectar Spotify');
       if (action === 'search') { const q = String(extra.q || '').toLowerCase(); return { tracks: FAKE.filter((t) => !q || t.title.toLowerCase().includes(q) || q.length > 2) }; }

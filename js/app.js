@@ -1891,7 +1891,7 @@ function openSettings() {
     <h2 style="font-size:18px;margin-top:18px">🌸 Pétalo, tu diario</h2>
     <p class="small mute" style="margin:4px 0 8px">Cambia entre Dúo y Pétalo con el botón «💞 Dúo · 🌸 Pétalo» de arriba. Se abre aquí mismo, con tu misma cuenta.</p>
     <h2 style="font-size:18px;margin-top:18px">Spotify</h2>
-    <div class="row">${spOf(me.id)?.connected ? '<span class="b" style="color:var(--ok)">Conectado</span><button type="button" class="btn2" data-act="spOff">Desconectar</button>' : '<span class="mute b">Sin conectar</span><button type="button" class="btn" data-act="spConnect">Conectar mi Spotify</button>'}</div>
+    <div class="row">${spOf(me.id)?.connected ? '<span class="b" style="color:var(--ok)">Conectado<span id="spWho" class="mute" style="font-weight:700"></span></span><button type="button" class="btn2" data-act="spOff">Desconectar</button>' : '<span class="mute b">Sin conectar</span><button type="button" class="btn" data-act="spConnect">Conectar mi Spotify</button>'}</div>
     ${spOf(me.id)?.connected ? `<div class="row" style="margin-top:10px;justify-content:space-between;flex-wrap:nowrap"><span class="small b">Canciones dedicadas a: <span class="mute">${esc(spOf(me.id)?.playlist_name || 'ninguna lista')}</span></span><button type="button" class="btn2" data-act="plPick">Elegir lista</button></div>` : ''}
     <label class="row b" style="margin-top:12px;gap:10px;cursor:pointer;flex-wrap:nowrap"><input type="checkbox" id="sMus" ${me.music_alerts !== false ? 'checked' : ''} style="width:22px;height:22px;flex:none;accent-color:var(--wine)"><span>Avisarme cuando ${esc(partner ? partner.name : 'mi pareja')} ponga música</span></label>
     <p class="small mute" style="margin:4px 0 0">Como mucho un aviso por hora, solo cuando empieza a escuchar tras un rato sin música.</p>
@@ -1907,6 +1907,7 @@ function openSettings() {
     <div class="foot"><button type="button" class="danger" id="sOut">Cerrar sesión</button><button type="button" class="btn2" data-close>Cancelar</button><button class="btn">Guardar</button></div></form>`,
   (m) => {
     $('#memoSet').onclick = () => memoManager();
+    if ($('#spWho')) api.spotifyMe().then((r) => { const el = $('#spWho'); if (el && r && r.name) el.textContent = ' como ' + r.name; else if (el && r && r.error) el.textContent = ' (Spotify no responde: ' + r.error + ')'; }).catch(() => {});
     const pickSw = (id, set) => { $(`#${id}`).onclick = (e) => { const b = e.target.closest('[data-c]'); if (!b) return; set(b.dataset.c); for (const x of $(`#${id}`).children) x.setAttribute('aria-pressed', String(x === b)); }; };
     pickSw('sC', (c) => { col = c; }); pickSw('sB', (c) => { both = c; });
     const ac = $('#accCustom'); if (ac) ac.oninput = () => { LS.set('duo.accent', ac.value); applyLook(); };
