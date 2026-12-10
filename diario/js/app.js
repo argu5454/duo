@@ -3,7 +3,7 @@ import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 import { compareRange, fmtCmp, CMP, CMP_ALL } from '../../js/compara.js';
 
-const VERSION = '2026.12.10-1';
+const VERSION = '2026.12.10-2';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -62,7 +62,7 @@ const customsOf = (uid) => S.journal_custom.filter((c) => c.user_id === uid).sor
 const trackersFor = (uid) => [...TRACKERS, ...customsOf(uid).map(ctr)];
 // Cafeína aproximada por unidad (EFSA 2015 y etiquetas). Un café = 80 mg (un espresso).
 const CAF_MG = 80;
-const CAF_DRINKS = [['monster', '🟢', 'Energética grande (Monster, 500 ml)', 160], ['redbull', '🔵', 'Energética pequeña (Red Bull, 250 ml)', 80], ['cola', '🥤', 'Coca-Cola o refresco de cola (lata)', 35], ['te', '🍵', 'Té', 50], ['pre', '💥', 'Pre-entreno (un cacito)', 200], ['choco', '🍫', 'Chocolate negro (media tableta)', 25]];
+const CAF_DRINKS = [['monster', '🟢', 'Energética grande (500 ml)', 160], ['redbull', '🔵', 'Energética pequeña (250 ml)', 80], ['cola', '🥤', 'Coca-Cola o refresco de cola (lata)', 35], ['te', '🍵', 'Té', 50]]; // la clave «redbull» se mantiene para no perder lo ya apuntado
 const cafMg = (d) => (d.n || 0) * CAF_MG + CAF_DRINKS.reduce((a, [k, , , mg]) => a + ((d.ex || {})[k] || 0) * mg, 0);
 const CTYPES = [['check', 'Sí o no', 'Hecho / no hecho'], ['count', 'Contador', 'Sumar de uno en uno (vasos, veces…)'], ['number', 'Número', 'Escribir una cantidad (km, páginas, euros…)']];
 // Medidas con número, para objetivos y gráficas
