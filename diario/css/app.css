@@ -244,3 +244,7 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 /* con 3 o 4 apps el selector se desliza en el móvil */
 @media(max-width:899px){.appsw.m{display:flex;overflow-x:auto;scrollbar-width:none;max-width:100%}.appsw.m::-webkit-scrollbar{display:none}.appsw.m a{flex:none;padding:0 12px}}
 @media(min-width:900px){.appsw.d{flex-wrap:wrap;border-radius:18px}.appsw.d a{flex:1 0 40%}}
+/* cafeína: tazas equivalentes de otras bebidas, en morado */
+.icons button.ex{filter:none;opacity:1;background:#e7dcfb;box-shadow:inset 0 0 0 2px #9b7fd4;cursor:default}
+.icons button.ex.half{background:linear-gradient(90deg,#e7dcfb 50%,transparent 50%)}
+i.lg{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px}
