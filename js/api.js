@@ -3,7 +3,7 @@ import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js';
 
 export const TABLES = ['members', 'settings', 'routines', 'routine_marks', 'todos', 'todo_marks', 'wishes',
   'wish_reservations', 'movies', 'movie_ratings', 'daily_photos', 'pokes', 'counters', 'counter_events', 'messages', 'spotify_status', 'spotify_history',
-  'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes', 'recs', 'games', 'game_scores', 'memo_cards'];
+  'moods', 'countdowns', 'places', 'moments', 'songs', 'letters', 'notes', 'recs', 'games', 'game_scores', 'memo_cards', 'gift_ideas'];
 
 const keyOf = (t, row) => t === 'wish_reservations' ? `${row.wish_id}|${row.by}`
   : t === 'movie_ratings' ? `${row.movie_id}|${row.user_id}` : row.id;
@@ -96,6 +96,7 @@ function demoApi() {
   const visible = (t, rows) => {
     const m = me();
     if (t === 'wish_reservations') return rows.filter((r) => r.by === m);
+    if (t === 'gift_ideas') return rows.filter((r) => r.user_id === m);
     if (t === 'daily_photos') { const mine = new Set(rows.filter((r) => r.user_id === m).map((r) => r.day)); return rows.filter((r) => r.user_id === m || mine.has(r.day)); }
     if (t === 'pokes') return rows.slice().sort((a, b) => b.at.localeCompare(a.at)).slice(0, 30);
     if (t === 'notes') return rows.filter((r) => r.from_id === m || (r.to_id === m && r.shown_on && r.shown_on <= todayStr()));
@@ -143,6 +144,7 @@ function demoApi() {
         const pick = sch.length ? sch : pool.length ? [pool[Math.floor(Math.random() * pool.length)]] : [];
         pick.forEach((x) => { x.shown_on = t; }); if (pick.length) save('notes'); return pick.length;
       }
+      if (name === 'wish_gifted') { const w = db.wishes.find((x) => x.id === a.p_id); if (w) { w.gifted_at = new Date().toISOString(); w.gifted_by = m; save('wishes'); } return null; }
       if (name === 'note_edit') { const n = (db.notes || []).find((x) => x.id === a.p_id && x.from_id === m); if (!n || n.seen_at) throw new Error('Esa nota ya se ha leído y no se puede cambiar'); n.body = a.p_body.trim(); save('notes'); return null; }
       if (name === 'note_seen') { const n = (db.notes || []).find((x) => x.id === a.p_id && x.to_id === m); if (n && !n.seen_at) { n.seen_at = now; save('notes'); } return null; }
       return null;
@@ -167,6 +169,7 @@ function demoApi() {
       if (['routine_marks', 'todo_marks'].includes(t)) { defaults.by = m; defaults.at = now; }
       if (t === 'wishes') defaults.owner = m;
       if (t === 'wish_reservations') defaults.by = m;
+      if (t === 'gift_ideas') defaults.user_id = m;
       if (t === 'daily_photos') { defaults.user_id = m; const n = (db[t] || []).filter((r) => r.user_id === m && r.day === row.day).length; if ((row.attempt || 1) !== Math.max(0, ...(db[t] || []).filter((r) => r.user_id === m && r.day === row.day).map((r) => r.attempt || 1)) + 1) throw new Error('No se ha podido guardar la foto'); }
       if (t === 'pokes') { defaults.from_id = m; defaults.at = now; }
       if (t === 'messages') { defaults.from_id = m; const d = new Date(Date.now() - 4 * 36e5); defaults.day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }

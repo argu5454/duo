@@ -453,3 +453,16 @@ html.leaving body{opacity:0;transition:opacity .17s ease-in}
 .notifrow{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin:0 0 12px;padding:0 14px;border-radius:16px;background:var(--card);border:1px solid var(--line);color:var(--ink);font:inherit;font-weight:800;font-size:14px;text-align:left}
 .notifrow b{padding:3px 12px;border-radius:999px;background:var(--wine);color:#fff;font-size:13px}
 .notifrow[aria-pressed=false] b{background:var(--line);color:var(--mute)}
+
+/* Ideas de regalo (tipo Keep) y comprados */
+.keepadd{display:flex;gap:8px;margin-bottom:10px}
+.keepadd .f{margin:0;flex:1}
+.keeplist{padding:6px 14px}
+.keep{display:flex;align-items:center;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.keep:last-child{border-bottom:0}
+.keep input{width:22px;height:22px;flex:none;accent-color:var(--wine)}
+.keep span{flex:1;min-width:0;overflow-wrap:anywhere}
+.keep.done span{text-decoration:line-through;color:var(--mute)}
+.keep .more{flex:none}
+.bought{display:flex;align-items:center;gap:8px;margin-top:6px;font-size:14px;font-weight:800;cursor:pointer}
+.bought input{width:20px;height:20px;accent-color:var(--wine)}

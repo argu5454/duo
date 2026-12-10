@@ -276,3 +276,4 @@ alter publication supabase_realtime add table
 -- fuerza (/duo/fuerza/): fuerza_settings (sexo para el nivel, share, share_level; solo su dueño), fuerza_custom (ejercicios propios),
 -- fuerza_sets (series: kg, reps, vol = kg × reps, pct = nivel calculado al apuntar). La pareja lee las series si share (private.fuerza_shares).
 -- members.notify_games / notify_music: quien juega o escucha decide si al otro le llegan sus avisos (private.notify_trigger y función spotify).
+-- 2026-12-10: wish_reservations.bought/bought_at/put_away; wishes.gifted_at/gifted_by + wish_gifted(); gift_ideas (lista privada).

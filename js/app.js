@@ -409,32 +409,50 @@ function vQuiero() {
   const pName = partner ? partner.name : 'tu pareja';
   const tab = ui.quiero;
   return `<div class="top"><div><h1>Lo que quiero</h1></div></div>
-  <div class="seg" role="group" aria-label="De quién"><button data-act="quieroTab" data-v="suyo" aria-pressed="${tab === 'suyo'}">Lo de ${esc(pName)}</button><button data-act="quieroTab" data-v="mio" aria-pressed="${tab === 'mio'}">Lo mío</button></div>
-  ${tab === 'suyo' ? vQuieroSuyo() : vQuieroMio()}`;
+  <div class="seg" role="group" aria-label="De quién"><button data-act="quieroTab" data-v="suyo" aria-pressed="${tab === 'suyo'}">Lo de ${esc(pName)}</button><button data-act="quieroTab" data-v="mio" aria-pressed="${tab === 'mio'}">Lo mío</button><button data-act="quieroTab" data-v="ideas" aria-pressed="${tab === 'ideas'}">🎁 Ideas</button></div>
+  ${tab === 'suyo' ? vQuieroSuyo() : tab === 'ideas' ? vIdeas() : vQuieroMio()}`;
+}
+function vIdeas() {
+  const pName = partner ? partner.name : 'tu pareja';
+  const l = S.gift_ideas.filter((x) => x.user_id === me.id), todo = l.filter((x) => !x.done).sort((a, b) => a.created_at.localeCompare(b.created_at)), done = l.filter((x) => x.done).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const row = (x) => `<label class="keep${x.done ? ' done' : ''}"><input type="checkbox" data-idea="${esc(x.id)}" ${x.done ? 'checked' : ''}><span>${esc(x.body)}</span><button type="button" class="more" data-act="ideaDel" data-id="${esc(x.id)}" aria-label="Borrar">×</button></label>`;
+  return `<p class="small mute b" style="margin:0 0 10px">Tu lista de regalos para ${esc(pName)}. Es secreta: solo la ves tú.</p>
+  <form class="keepadd" id="ideaForm"><input class="f" id="ideaIn" maxlength="200" placeholder="Añadir una idea…" autocomplete="off"><button class="btn round" aria-label="Añadir">+</button></form>
+  <div class="card keeplist">${todo.map(row).join('') || '<p class="small mute" style="margin:6px 0">Nada pendiente.</p>'}
+  ${done.length ? `<div class="row" style="justify-content:space-between;margin-top:10px"><span class="small b mute">${done.length} ${done.length === 1 ? 'marcada' : 'marcadas'}</span><button class="lnk small" data-act="ideasClear">Borrar las marcadas</button></div>${done.map(row).join('')}` : ''}</div>`;
 }
 const wishImg = (w) => w.image_path && urls[w.image_path] ? `<img src="${esc(urls[w.image_path])}" alt="" loading="lazy">` : '';
 const KIND = { captura: 'Captura', foto: 'Foto', enlace: 'Enlace', texto: 'Texto' };
 function vQuieroSuyo() {
   if (!partner) return '<div class="empty card">Cuando tu pareja se una, aquí verás lo que le gustaría.</div>';
-  const list = S.wishes.filter((w) => w.owner === partner.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
-  const mine = new Set(S.wish_reservations.map((r) => r.wish_id));
-  if (!list.length) return `<div class="empty card">${esc(partner.name)} aún no ha añadido nada.</div>`;
-  return `<p class="small mute b" style="margin:0 0 10px">Si marcas «Lo pillo yo», ${esc(partner.name)} no lo ve.</p>
+  const res = (id) => S.wish_reservations.find((r) => r.wish_id === id);
+  const all = S.wishes.filter((w) => w.owner === partner.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const list = all.filter((w) => !w.gifted_at && !(res(w.id) || {}).put_away), away = all.filter((w) => !w.gifted_at && (res(w.id) || {}).put_away), gifted = all.filter((w) => w.gifted_at).sort((a, b) => b.gifted_at.localeCompare(a.gifted_at));
+  const mine = new Set(S.wish_reservations.map((r) => r.wish_id)), nBought = list.filter((w) => (res(w.id) || {}).bought).length;
+  const extra = `${away.length ? `<section class="card" style="margin-top:14px"><h2 style="font-size:17px">🛍️ Comprado, pendiente de dar</h2><p class="small mute" style="margin:2px 0 8px">${esc(partner.name)} sigue viéndolo en su lista; cuando se lo des, márcalo y desaparece para los dos.</p>
+    <div class="stack">${away.map((w) => `<div class="item"><div class="tx" style="flex:1"><b>${esc(w.title)}</b><div class="small mute">Comprado ${esc(ago((res(w.id) || {}).bought_at || w.created_at))}</div></div><button class="btn2" style="min-height:38px;font-size:13px" data-act="wishGift" data-id="${esc(w.id)}">🎁 Ya se lo he dado</button><button class="more" data-act="wishUnaway" data-id="${esc(w.id)}" aria-label="Devolver a la lista">↩</button></div>`).join('')}</div></section>` : ''}
+    ${gifted.length ? `<details class="card" style="margin-top:14px"><summary class="b">🎁 Regalados · ${gifted.length}</summary><div class="stack" style="margin-top:8px">${gifted.map((w) => `<div class="item"><div class="tx"><b>${esc(w.title)}</b><div class="small mute">${w.gifted_by === me.id ? 'Se lo regalaste tú' : 'Regalado'} · ${esc(ago(w.gifted_at))}</div></div></div>`).join('')}</div></details>` : ''}`;
+  if (!list.length) return `<div class="empty card">${all.length ? 'No queda nada pendiente en su lista.' : `${esc(partner.name)} aún no ha añadido nada.`}</div>${extra}`;
+  return `${nBought ? `<button class="btn btn-wide" style="margin-bottom:12px;min-height:52px;font-size:16px" data-act="wishPutAway">✓ Quitar los comprados (${nBought})</button>` : ''}
+  <p class="small mute b" style="margin:0 0 10px">Si marcas «Lo pillo yo», ${esc(partner.name)} no lo ve.</p>
   <div class="wgrid">${list.map((w) => `<div class="wish">
     <button class="img" data-act="zoom" data-id="${esc(w.id)}" style="background:${w.image_path ? 'var(--soft)' : colorOf(w.owner)}" aria-label="Ver ${esc(w.title)}">${wishImg(w)}<span>${KIND[w.kind]}</span></button>
     <div class="bd"><b>${esc(w.title)}</b>${w.note ? `<span class="small mute">${esc(w.note)}</span>` : ''}
       ${w.url && /^https:\/\//.test(w.url) ? `<a class="small b" href="${esc(w.url)}" target="_blank" rel="noopener">Abrir enlace</a>` : ''}
-      <button class="${mine.has(w.id) ? 'taken' : 'btn2'}" style="margin-top:auto;min-height:38px;font-size:14px" data-act="reserve" data-id="${esc(w.id)}">${mine.has(w.id) ? 'Lo pillas tú ✓' : 'Lo pillo yo'}</button></div></div>`).join('')}</div>`;
+      <button class="${mine.has(w.id) ? 'taken' : 'btn2'}" style="margin-top:auto;min-height:38px;font-size:14px" data-act="reserve" data-id="${esc(w.id)}">${mine.has(w.id) ? 'Lo pillas tú ✓' : 'Lo pillo yo'}</button>
+      ${mine.has(w.id) ? `<label class="bought"><input type="checkbox" data-bought="${esc(w.id)}" ${(res(w.id) || {}).bought ? 'checked' : ''}> Ya está comprado</label>` : ''}</div></div>`).join('')}</div>${extra}`;
 }
 function vQuieroMio() {
-  const list = S.wishes.filter((w) => w.owner === me.id).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const list = S.wishes.filter((w) => w.owner === me.id && !w.gifted_at).sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const got = S.wishes.filter((w) => w.owner === me.id && w.gifted_at).sort((a, b) => b.gifted_at.localeCompare(a.gifted_at));
   return `<div class="opts" style="margin-bottom:12px">${Object.entries(KIND).map(([k, l]) => `<button data-act="wnew" data-v="${k}" style="min-height:56px">+ ${l}</button>`).join('')}</div>
   <div class="stack">${list.length ? list.map((w) => `<div class="item">
     <button class="poster" style="width:56px;height:56px;padding:0;border-radius:12px;position:relative;overflow:hidden;--c:${me.color}" data-act="zoom" data-id="${esc(w.id)}" aria-label="Ver ${esc(w.title)}">${wishImg(w) ? wishImg(w).replace('<img', '<img style="position:absolute;inset:0;width:100%;height:100%;object-fit:cover"') : 'Aa'}</button>
     <div class="tx"><b>${esc(w.title)}</b><div class="small mute">${KIND[w.kind]}${w.note ? ' · ' + esc(w.note) : ''} · ${esc(ago(w.created_at))}</div></div>
     <button class="more" data-act="wedit" data-id="${esc(w.id)}" aria-label="Editar ${esc(w.title)}">···</button></div>`).join('')
     : '<div class="empty card">Añade capturas, fotos, enlaces o simplemente una frase de cosas que te gustan.</div>'}</div>
-  ${list.length ? `<p class="small mute">No ves si ${esc(partner ? partner.name : 'tu pareja')} ha reservado algo tuyo.</p>` : ''}`;
+  ${list.length ? `<p class="small mute">No ves si ${esc(partner ? partner.name : 'tu pareja')} ha reservado algo tuyo.</p>` : ''}
+  ${got.length ? `<details class="card" style="margin-top:14px"><summary class="b">🎁 Me han regalado · ${got.length}</summary><div class="stack" style="margin-top:8px">${got.map((w) => `<div class="item"><div class="tx"><b>${esc(w.title)}</b><div class="small mute">De ${esc(nameOf(w.gifted_by) || 'tu pareja')} · ${esc(ago(w.gifted_at))}</div></div></div>`).join('')}</div></details>` : ''}`;
 }
 
 /* ================= PELIS ================= */
@@ -1435,7 +1453,26 @@ document.addEventListener('click', async (e) => {
   try { await act(id, v, el, e); } catch (err) { toast('No se ha podido guardar: ' + err.message); }
 });
 document.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button][data-act]')) { e.preventDefault(); e.target.click(); } });
+document.addEventListener('submit', async (e) => {
+  if (e.target.id !== 'ideaForm') return;
+  e.preventDefault(); const i = $('#ideaIn'), body = i.value.trim().slice(0, 200); if (!body) return;
+  i.value = '';
+  try { S.gift_ideas.push(await api.insert('gift_ideas', { body, user_id: me.id })); render(); const n = $('#ideaIn'); if (n) n.focus(); } catch (err) { i.value = body; toast(err.message); }
+});
 document.addEventListener('change', async (e) => {
+  const bx = e.target.closest('[data-bought]');
+  if (bx) {
+    const r = S.wish_reservations.find((x) => x.wish_id === bx.dataset.bought); if (!r) return;
+    const bought = bx.checked, patch = { bought, bought_at: bought ? new Date().toISOString() : null };
+    try { await api.update('wish_reservations', { wish_id: r.wish_id, by: me.id }, patch); Object.assign(r, patch); render(); } catch (err) { bx.checked = !bought; toast(err.message); }
+    return;
+  }
+  const ib = e.target.closest('[data-idea]');
+  if (ib) {
+    const x = S.gift_ideas.find((y) => y.id === ib.dataset.idea); if (!x) return;
+    try { await api.update('gift_ideas', { id: x.id }, { done: ib.checked }); x.done = ib.checked; render(); } catch (err) { ib.checked = !ib.checked; toast(err.message); }
+    return;
+  }
   const inp = e.target.closest('[data-upload]'); if (!inp || !inp.files || !inp.files[0]) return;
   if (inp.dataset.upload === 'daily') { const f = inp.files[0]; inp.value = ''; await keepRaw(f); await openFilterEditor(f); }
 });
@@ -1518,6 +1555,20 @@ const ACTIONS = {
   todoUndo: async (id) => { const t = S.todos.find((x) => x.id === id); await api.update('todos', { id }, { done_at: null, done_by: null }); Object.assign(t, { done_at: null, done_by: null }); render(); toast('Vuelve a pendientes'); },
   todoEdit: (id) => todoForm(S.todos.find((x) => x.id === id)),
   quieroTab: (_, v) => { ui.quiero = v; render(); },
+  wishPutAway: async () => {
+    const l = S.wish_reservations.filter((r) => r.bought && !r.put_away); if (!l.length) return;
+    try { for (const r of l) { await api.update('wish_reservations', { wish_id: r.wish_id, by: me.id }, { put_away: true }); r.put_away = true; } toast(`${l.length === 1 ? 'Quitado' : 'Quitados'} de la lista`); render(); } catch (err) { toast(err.message); }
+  },
+  wishUnaway: async (id) => { const r = S.wish_reservations.find((x) => x.wish_id === id); if (!r) return; try { await api.update('wish_reservations', { wish_id: id, by: me.id }, { put_away: false }); r.put_away = false; render(); } catch (err) { toast(err.message); } },
+  wishGift: async (id) => {
+    const w = S.wishes.find((x) => x.id === id); if (!w || !confirm(`¿Ya le has dado «${w.title}»? Desaparecerá de la lista de los dos y quedará como regalado.`)) return;
+    try { await api.rpc('wish_gifted', { p_id: id }); w.gifted_at = new Date().toISOString(); w.gifted_by = me.id; toast('🎁 Regalado'); render(); } catch (err) { toast(err.message); }
+  },
+  ideaDel: async (id) => { try { await api.remove('gift_ideas', { id }); S.gift_ideas = S.gift_ideas.filter((x) => x.id !== id); render(); } catch (err) { toast(err.message); } },
+  ideasClear: async () => {
+    const l = S.gift_ideas.filter((x) => x.user_id === me.id && x.done); if (!l.length || !confirm(`¿Borrar ${l.length === 1 ? 'la idea marcada' : `las ${l.length} ideas marcadas`}?`)) return;
+    try { for (const x of l) await api.remove('gift_ideas', { id: x.id }); S.gift_ideas = S.gift_ideas.filter((x) => !l.includes(x)); render(); } catch (err) { toast(err.message); }
+  },
   wnew: (_, v) => wishForm(null, v),
   wedit: (id) => wishForm(S.wishes.find((w) => w.id === id)),
   zoom: (id) => { const w = S.wishes.find((x) => x.id === id); if (!w) return; openModal(`<h2>${esc(w.title)}</h2>${w.image_path && urls[w.image_path] ? `<img class="lightbox" src="${esc(urls[w.image_path])}" alt="${esc(w.title)}" style="width:100%">` : ''}${w.note ? `<p>${esc(w.note)}</p>` : ''}${w.url && /^https:\/\//.test(w.url) ? `<p><a href="${esc(w.url)}" target="_blank" rel="noopener">Abrir enlace</a></p>` : ''}<div class="foot"><button class="btn" data-close>Cerrar</button></div>`); },
