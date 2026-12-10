@@ -3,7 +3,7 @@ import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 import { compareRange, fmtCmp, CMP, CMP_ALL } from '../../js/compara.js';
 
-const VERSION = '2026.12.10-2';
+const VERSION = '2026.12.10-3';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -342,6 +342,13 @@ function donut(parts, center) {
 }
 const ring = (pct) => donut([['a', Math.max(0.0001, pct), 'var(--pink)'], ['b', Math.max(0.0001, 100 - pct), 'var(--soft)']], Math.round(pct) + '%');
 function monthRange(off) { const t = dDate(today()), first = new Date(t.getFullYear(), t.getMonth() + off, 1, 12); const a = dn(first), b = dn(new Date(first.getFullYear(), first.getMonth() + 1, 1, 12)) - 1; return { first, a, b, days: b - a + 1 }; }
+// Cafeína: cada barra es el total equivalente en cafés; abajo las tazas y encima, en otro color, lo que suman las demás bebidas
+function cafBars(uid, ds, days, max, goal) {
+  const rows = Array.from({ length: days }, (_, i) => { const d = dataOf(uid, ds(i), 'caffeine'); if (d.n == null && !d.ex) return null; const cups = d.n || 0, tot = Math.round((cafMg(d) / CAF_MG) * 2) / 2; return { cups, tot }; });
+  const m = Math.max(max || 0, ...rows.filter(Boolean).map((r) => r.tot), goal || 0) || 1, OTHER = '#9b7fd4';
+  return `<div class="bars">${goal ? `<i class="gl" style="bottom:${goal / m * 100}%"></i>` : ''}${rows.map((r, i) => { if (!r || !r.tot) return `<span class="z" style="height:2%"></span>`; const pc = Math.min(100, (r.cups / r.tot) * 100); return `<span style="height:${Math.max(3, r.tot / m * 100)}%;background:linear-gradient(to top,var(--peach) ${pc}%,${OTHER} ${pc}%)" title="${i + 1}: ${fmt1(r.tot)} cafés en total (${r.cups} tazas)"></span>`; }).join('')}</div><div class="axis"><span>1</span><span>${Math.ceil(days / 2)}</span><span>${days}</span></div>
+    <div class="row small b" style="gap:14px;margin-top:6px"><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:var(--peach);margin-right:4px"></i>Tazas de café</span><span><i style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${OTHER};margin-right:4px"></i>Otras bebidas (en cafés)</span></div>`;
+}
 function barsChart(vals, max, color, goal, labels) {
   const m = Math.max(max || 0, ...vals.filter((v) => v != null), goal || 0) || 1;
   return `<div class="bars">${goal ? `<i class="gl" style="bottom:${goal / m * 100}%"></i>` : ''}${vals.map((v, i) => `<span class="${v ? '' : 'z'}" style="height:${v ? Math.max(3, v / m * 100) : 2}%;background:${v ? color : ''}" title="${labels ? labels[i] : i + 1}: ${v == null ? '—' : fmt1(v)}"></span>`).join('')}</div><div class="axis"><span>1</span><span>${Math.ceil(vals.length / 2)}</span><span>${vals.length}</span></div>`;
@@ -378,7 +385,7 @@ function vMonth(uid) {
     const M = METRICS[mk]; if (mk === 'social' || !shownFor(uid, M.kind)) continue;
     const vals = Array.from({ length: days }, (_, i) => metricVal(uid, ds(i), mk)), got = vals.filter((v) => v != null); if (!got.length) continue;
     const avg = got.reduce((s, v) => s + v, 0) / got.length, sum = got.reduce((s, v) => s + v, 0), t = isMe && targetsOf(uid).find((x) => x.metric === mk && x.period === 'dia');
-    cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><div class="stats">${M.agg === 'sum' ? '' : `<div class="stat"><div class="n">${esc(fmtVal(mk, avg))}</div><div class="l">de media</div></div>`}${M.agg === 'sum' ? `<div class="stat"><div class="n">${fmt1(sum)}</div><div class="l">${M.unit} en total</div></div><div class="stat"><div class="n">${fmt1(sum / Math.max(1, Math.min(days, today() - a + 1)) * 7)}</div><div class="l">${M.unit} por semana</div></div>` : `<div class="stat"><div class="n">${esc(fmtVal(mk, M.op === '<=' ? Math.min(...got) : Math.max(...got)))}</div><div class="l">${M.op === '<=' ? 'el día más bajo' : 'el mejor día'}</div></div>`}<div class="stat"><div class="n">${got.length}</div><div class="l">días apuntados</div></div></div>${barsChart(vals, M.max, M.color, t ? t.value : null)}</section>`);
+    cards.push(`<section class="card"><h2>${mk === 'stress' ? '🌀' : TR[M.kind][1]} ${M.short}</h2><div class="stats">${M.agg === 'sum' ? '' : `<div class="stat"><div class="n">${esc(fmtVal(mk, avg))}</div><div class="l">de media</div></div>`}${M.agg === 'sum' ? `<div class="stat"><div class="n">${fmt1(sum)}</div><div class="l">${M.unit} en total</div></div><div class="stat"><div class="n">${fmt1(sum / Math.max(1, Math.min(days, today() - a + 1)) * 7)}</div><div class="l">${M.unit} por semana</div></div>` : `<div class="stat"><div class="n">${esc(fmtVal(mk, M.op === '<=' ? Math.min(...got) : Math.max(...got)))}</div><div class="l">${M.op === '<=' ? 'el día más bajo' : 'el mejor día'}</div></div>`}<div class="stat"><div class="n">${got.length}</div><div class="l">días apuntados</div></div></div>${mk === 'caffeine' ? cafBars(uid, ds, days, M.max, t ? t.value : null) : barsChart(vals, M.max, M.color, t ? t.value : null)}</section>`);
   }
   // Apartados propios
   for (const c of customsOf(uid)) {
