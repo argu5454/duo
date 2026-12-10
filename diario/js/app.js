@@ -3,7 +3,7 @@ import { createApi, TABLES } from './api.js';
 import { VAPID_PUBLIC_KEY } from '../../js/config.js';
 import { compareRange, fmtCmp, CMP, CMP_ALL } from '../../js/compara.js';
 
-const VERSION = '2026.12.10-5';
+const VERSION = '2026.12.10-6';
 const $ = (s, r = document) => r.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const DAY = 864e5, SHIFT = 4 * 36e5; // el día cambia a las 4:00, como en Dúo
@@ -245,6 +245,13 @@ function stepper(kind, field, v, unit, step, quick, max, edit) {
   return `<div class="stepper"><button class="btn2 sq" data-act="step" data-k="${kind}" data-f="${field}" data-v="${-step}" aria-label="Menos">−</button>${edit ? `<div class="v"><input type="number" inputmode="decimal" min="0" max="${max}" data-in="num" data-k="${kind}" data-f="${field}" value="${v ?? ''}" placeholder="0" aria-label="${esc(unit)}"><small>${unit}</small></div>` : `<div class="v">${v ?? 0}<small>${unit}</small></div>`}<button class="btn2 sq" data-act="step" data-k="${kind}" data-f="${field}" data-v="${step}" data-max="${max}" aria-label="Más">+</button></div>
     ${quick ? `<div class="quick">${quick.map((q) => `<button data-act="step" data-k="${kind}" data-f="${field}" data-v="${q}" data-max="${max}">+${q}</button>`).join('')}</div>` : ''}`;
 }
+// En pantallas anchas, dos columnas independientes: lo que crece en una no mueve la otra
+const wide = () => matchMedia('(min-width:760px)').matches;
+function twoCols(cards) {
+  if (!wide()) return `<div class="grid">${cards.join('')}</div>`;
+  return `<div class="cols2"><div class="col">${cards.filter((_, i) => i % 2 === 0).join('')}</div><div class="col">${cards.filter((_, i) => i % 2 === 1).join('')}</div></div>`;
+}
+{ let was = null; addEventListener('resize', () => { const w = wide(); if (was !== null && w !== was && typeof render === 'function' && !document.querySelector('#modal:not([hidden])')) render(); was = w; }); }
 function vDayPage(off) {
   const uid = me.id, n = today() + off, ds = dayStr(n), isToday = n === today();
   const prompt = PROMPTS[(n + ui.prompt) % PROMPTS.length];
@@ -288,7 +295,7 @@ function vDayPage(off) {
   const tx = D('text').t || '';
   return `${dayHead(n, true)}
   ${isOn('text') ? `<div class="prompt row sb" style="flex-wrap:nowrap"><span>✍️ ${esc(prompt)}</span><button class="lnk small" data-act="newPrompt" style="flex:none">Otra</button></div>` : ''}
-  <div class="grid two">${cards.join('')}</div>
+  ${twoCols(cards)}
   ${isOn('text') ? `<section class="card" style="margin-top:14px"><div class="row sb"><h2><span class="e">📖</span>Querido diario…</h2><div class="row" style="gap:6px">${why('text')}${shareBtn('text', ds)}</div></div>${whyBox('text')}
     <textarea class="f journal" data-in="text" rows="8" maxlength="20000" placeholder="Escribe lo que quieras. No hace falta que sea bonito ni ordenado." style="margin-top:10px">${esc(tx)}</textarea>
     <div class="row sb"><span class="saved" data-saved="text"></span><span class="small mute b">${tx ? plural(tx.trim().split(/\s+/).length, 'palabra', 'palabras') : ''}</span></div>
