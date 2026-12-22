@@ -1,0 +1,26 @@
+:root{--bg:#fff;--fg:#16181d;--mut:#666e7a;--line:#dde0e6;--acc:#8f1d2c;--card:#f5f6f8}
+@media(prefers-color-scheme:dark){:root{--bg:#121317;--fg:#eceef2;--mut:#9aa2af;--line:#2c2f37;--acc:#e0566a;--card:#1b1d23}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;height:100%;font:16px/1.4 system-ui,sans-serif;background:var(--bg);color:var(--fg)}
+body{display:flex;flex-direction:column;height:100dvh}
+#map{flex:1;min-height:30vh}
+#status{position:fixed;top:env(safe-area-inset-top);left:0;right:0;z-index:2000;background:#222;color:#fff;padding:8px 12px;text-align:center;font-size:14px}
+#panel{max-height:52vh;overflow:auto;padding:10px 12px;border-top:1px solid var(--line)}
+nav{display:flex;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;border:0;background:none;padding:6px 0;font-size:19px;color:var(--mut);border-radius:0}
+nav span{display:block;font-size:12px}nav .on{color:var(--acc);font-weight:700}
+button,input,select{font:inherit;color:var(--fg);background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;min-height:42px}
+button{cursor:pointer}button.main{flex:1;background:var(--acc);color:#fff;border-color:var(--acc);font-weight:700}
+input,select{min-width:0}#stopQ{width:100%}
+.place,.row{display:flex;gap:6px;margin-bottom:6px}.place input,.row select,.row input{flex:1}
+h2{font-size:13px;text-transform:uppercase;color:var(--mut);margin:12px 0 4px}
+.list{list-style:none;margin:0 0 6px;padding:0}
+.list li{display:flex;gap:8px;align-items:center;padding:9px 2px;border-bottom:1px solid var(--line);cursor:pointer}
+.list li>span{flex:1;min-width:0}
+.list li button{min-height:32px;padding:2px 9px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;margin:8px 0;cursor:pointer}
+.card ol{margin:8px 0 0;padding-left:18px;font-size:14px}
+.tag{display:inline-block;min-width:30px;text-align:center;border-radius:6px;padding:1px 6px;font-weight:700;font-size:13px}
+.muted{color:var(--mut);font-size:14px}.live{color:#1a8f4a;font-weight:700}
+.bus{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;box-shadow:0 1px 5px #0008;font:700 12px system-ui;transition:transform .3s}
+.leaflet-marker-icon{transition:transform 1s linear}
